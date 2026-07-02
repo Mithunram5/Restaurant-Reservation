@@ -17,6 +17,7 @@ import AdminHome from './pages/admin/AdminHome';
 import AdminReservations from './pages/admin/AdminReservations';
 import AdminTables from './pages/admin/AdminTables';
 import AdminHours from './pages/admin/AdminHours';
+import AdminFloorPlan from './pages/admin/AdminFloorPlan';
 
 const ProtectedRoute = ({ children, role }) => {
   const { user, loading } = useContext(AuthContext);
@@ -62,6 +63,7 @@ function App() {
           <Route path="reservations" element={<AdminReservations />} />
           <Route path="tables" element={<AdminTables />} />
           <Route path="hours" element={<AdminHours />} />
+          <Route path="floorplan" element={<AdminFloorPlan />} />
         </Route>
 
         <Route path="/" element={

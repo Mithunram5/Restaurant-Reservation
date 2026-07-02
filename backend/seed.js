@@ -56,10 +56,14 @@ const seedData = async () => {
   });
 
   console.log('Creating dummy tables...');
-  const table1 = await Table.create({ tableNumber: '1', capacity: 2, isActive: true });
-  const table2 = await Table.create({ tableNumber: '2', capacity: 4, isActive: true });
-  const table3 = await Table.create({ tableNumber: '3', capacity: 6, isActive: true });
-  const table4 = await Table.create({ tableNumber: '4', capacity: 2, isActive: true });
+  const table1 = await Table.create({ tableNumber: '1', capacity: 2, isActive: true, zone: 'Zone 1', x: 120, y: 120, shape: 'circle', status: 'Seated' });
+  const table2 = await Table.create({ tableNumber: '2', capacity: 2, isActive: true, zone: 'Zone 1', x: 120, y: 260, shape: 'circle', status: 'Check Dropped' });
+  const table3 = await Table.create({ tableNumber: '3', capacity: 4, isActive: true, zone: 'Zone 1', x: 280, y: 120, shape: 'square', status: 'Reserved' });
+  const table4 = await Table.create({ tableNumber: '4', capacity: 4, isActive: true, zone: 'Zone 1', x: 280, y: 260, shape: 'square', status: 'Available' });
+  const table5 = await Table.create({ tableNumber: '5', capacity: 6, isActive: true, zone: 'Zone 1', x: 480, y: 190, shape: 'circle', status: 'Paid' });
+  const table6 = await Table.create({ tableNumber: '6', capacity: 2, isActive: true, zone: 'Zone 2', x: 150, y: 150, shape: 'square', status: 'Available' });
+  const table7 = await Table.create({ tableNumber: '7', capacity: 4, isActive: true, zone: 'Zone 2', x: 320, y: 150, shape: 'circle', status: 'Seated' });
+  const table8 = await Table.create({ tableNumber: '8', capacity: 2, isActive: true, zone: 'Zone 3', x: 200, y: 200, shape: 'square', status: 'Blocked' });
 
   console.log('Creating operating hours...');
   await OperatingHours.create({ date: 'default', openTime: '11:00', closeTime: '22:00', isClosed: false });

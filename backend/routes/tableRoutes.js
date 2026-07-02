@@ -16,8 +16,8 @@ router.get('/', protect, async (req, res) => {
 // Add a table (Admin only)
 router.post('/', protect, admin, async (req, res) => {
   try {
-    const { tableNumber, capacity } = req.body;
-    const table = new Table({ tableNumber, capacity });
+    const { tableNumber, capacity, zone, x, y, shape, status } = req.body;
+    const table = new Table({ tableNumber, capacity, zone, x, y, shape, status });
     await table.save();
     res.status(201).json(table);
   } catch (error) {
