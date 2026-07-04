@@ -33,25 +33,28 @@ const seedData = async () => {
   const hashedPassword = await bcrypt.hash('password123', salt);
 
   const admin = await User.create({
-    name: 'Admin Manager',
-    email: 'admin@test.com',
+    name: 'Ava Manager',
+    email: 'admin@restaurant.com',
     password: hashedPassword,
-    role: 'admin'
+    role: 'admin',
+    isActive: true
   });
 
   const customer1 = await User.create({
-    name: 'John Doe',
-    email: 'john@test.com',
+    name: 'Jordan Lee',
+    email: 'customer@restaurant.com',
     password: hashedPassword,
     role: 'customer',
+    isActive: true,
     history: { totalVisits: 5, completedReservations: 4, noShows: 1 }
   });
 
   const customer2 = await User.create({
-    name: 'Jane Smith',
-    email: 'jane@test.com',
+    name: 'Mina Chen',
+    email: 'mina@restaurant.com',
     password: hashedPassword,
     role: 'customer',
+    isActive: true,
     history: { totalVisits: 2, completedReservations: 2, noShows: 0 }
   });
 

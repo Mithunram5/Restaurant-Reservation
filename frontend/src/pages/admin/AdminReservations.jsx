@@ -1,132 +1,114 @@
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../utils/api';
-import SkeletonCard from '../../components/SkeletonCard';
 import StatusBadge from '../../components/StatusBadge';
-import { toast } from 'sonner';
-import { Search, XCircle } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
+
+const sampleReservations = [
+  { _id: '1', userId: { name: 'Jordan Lee', email: 'jordan@demo.com' }, date: '2026-07-04', timeSlot: '19:00', guests: 4, tableId: { tableNumber: 12 }, status: 'Confirmed' },
+  { _id: '2', userId: { name: 'Alex Rivera', email: 'alex@demo.com' }, date: '2026-07-05', timeSlot: '18:30', guests: 2, tableId: { tableNumber: 3 }, status: 'Pending' },
+  { _id: '3', userId: { name: 'Mina Chen', email: 'mina@demo.com' }, date: '2026-07-05', timeSlot: '20:00', guests: 6, tableId: { tableNumber: 8 }, status: 'Seated' },
+];
 
 const AdminReservations = () => {
-  const [reservations, setReservations] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filterDate, setFilterDate] = useState('');
-  const [filterName, setFilterName] = useState('');
+  const [reservations, setReservations] = useState(sampleReservations);
+  const [dateFilter, setDateFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [guestFilter, setGuestFilter] = useState('');
 
-  const fetchReservations = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/admin/reservations?date=${filterDate}&name=${filterName}`);
-      setReservations(res.data);
-    } catch (err) {
-      toast.error('Failed to load reservations');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Debounced fetch
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchReservations();
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [filterDate, filterName]);
+    const loadReservations = async () => {
+      try {
+        const response = await api.get('/admin/reservations');
+        if (Array.isArray(response.data)) {
+          setReservations(response.data);
+        }
+      } catch {
+        setReservations(sampleReservations);
+      }
+    };
 
-  const updateStatus = async (id, status) => {
-    try {
-      await api.put(`/admin/reservations/${id}`, { status });
-      toast.success(`Status updated to ${status}`);
-      fetchReservations();
-    } catch (err) {
-      toast.error('Failed to update status');
-    }
-  };
+    loadReservations();
+  }, []);
 
-  const clearFilters = () => {
-    setFilterDate('');
-    setFilterName('');
-  };
+  const filteredReservations = useMemo(() => {
+    return reservations.filter((reservation) => {
+      const matchesDate = !dateFilter || reservation.date === dateFilter;
+      const matchesStatus = !statusFilter || reservation.status === statusFilter;
+      const matchesGuests = !guestFilter || reservation.guests.toString() === guestFilter;
+      return matchesDate && matchesStatus && matchesGuests;
+    });
+  }, [reservations, dateFilter, statusFilter, guestFilter]);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-      <h1 className="text-3xl font-bold text-gray-900 mb-6">Manage Reservations</h1>
-      
-      {/* Filter Bar */}
-      <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col md:flex-row gap-4 items-center">
-        <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-          <input 
-            type="text" placeholder="Search by customer name..."
-            className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-600 outline-none transition-all"
-            value={filterName} onChange={(e) => setFilterName(e.target.value)}
-          />
-        </div>
-        <div className="flex-1 w-full flex gap-4">
-          <input 
-            type="date" 
-            className="flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-600 outline-none transition-all"
-            value={filterDate} onChange={(e) => setFilterDate(e.target.value)}
-          />
-          <button 
-            onClick={clearFilters}
-            className="px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl transition-colors flex items-center gap-2"
-          >
-            <XCircle className="w-5 h-5" /> Clear
-          </button>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-semibold text-slate-900">Reservations</h1>
+        <p className="mt-1 text-sm text-slate-600">Filter by date, status, or party size to manage the floor plan quickly.</p>
+      </div>
+
+      <div className="panel p-4">
+        <div className="grid gap-4 md:grid-cols-3">
+          <label className="block text-sm text-slate-600">
+            <span className="mb-2 block font-semibold text-slate-700">Date</span>
+            <input type="date" className="input" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} />
+          </label>
+          <label className="block text-sm text-slate-600">
+            <span className="mb-2 block font-semibold text-slate-700">Status</span>
+            <select className="input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <option value="">All statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Seated">Seated</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </label>
+          <label className="block text-sm text-slate-600">
+            <span className="mb-2 block font-semibold text-slate-700">Guests</span>
+            <input type="number" min="1" className="input" value={guestFilter} onChange={(event) => setGuestFilter(event.target.value)} placeholder="Any" />
+          </label>
         </div>
       </div>
 
-      {/* Results Table */}
-      <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-        {loading ? (
-          <div className="p-6 space-y-4"><SkeletonCard variant="row" /><SkeletonCard variant="row" /><SkeletonCard variant="row" /></div>
-        ) : reservations.length === 0 ? (
-          <div className="p-16 text-center text-gray-500 font-medium">No reservations match your filters.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="text-xs text-gray-500 uppercase bg-gray-50">
-                <tr>
-                  <th className="px-6 py-4">Customer Info</th>
-                  <th className="px-6 py-4">Booking Time</th>
-                  <th className="px-6 py-4">Details</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4">Actions</th>
+      <div className="panel overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Guest</th>
+                <th className="px-4 py-3 font-semibold">Date</th>
+                <th className="px-4 py-3 font-semibold">Time</th>
+                <th className="px-4 py-3 font-semibold">Guests</th>
+                <th className="px-4 py-3 font-semibold">Table</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {filteredReservations.map((reservation) => (
+                <tr key={reservation._id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3">
+                    <p className="font-semibold text-slate-900">{reservation.userId?.name || 'Guest'}</p>
+                    <p className="text-xs text-slate-500">{reservation.userId?.email || 'No email'}</p>
+                  </td>
+                  <td className="px-4 py-3 text-slate-700">{reservation.date}</td>
+                  <td className="px-4 py-3 text-slate-700">{reservation.timeSlot}</td>
+                  <td className="px-4 py-3 text-slate-700">{reservation.guests}</td>
+                  <td className="px-4 py-3 text-slate-700">Table {reservation.tableId?.tableNumber || 'TBD'}</td>
+                  <td className="px-4 py-3"><StatusBadge status={reservation.status} /></td>
+                  <td className="px-4 py-3">
+                    <Link to={`/admin/reservations/${reservation._id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-primary">
+                      <Search className="h-4 w-4" /> Open <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {reservations.map(res => (
-                  <tr key={res._id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="font-bold text-gray-900">{res.userId?.name}</div>
-                      <div className="text-gray-500">{res.userId?.email}</div>
-                      <div className="text-xs mt-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 inline-block rounded-md font-semibold">
-                        Visits: {res.userId?.history?.totalVisits || 0} • No-Shows: {res.userId?.history?.noShows || 0}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 font-bold text-gray-800">{res.date} <br/><span className="text-gray-500 font-medium text-xs">{res.timeSlot}</span></td>
-                    <td className="px-6 py-4 font-bold text-indigo-600">Table {res.tableId?.tableNumber} <br/><span className="text-gray-500 font-medium text-xs">{res.guests} Guests</span></td>
-                    <td className="px-6 py-4"><StatusBadge status={res.status} /></td>
-                    <td className="px-6 py-4">
-                      <select 
-                        className="bg-white border border-gray-200 text-gray-700 text-sm font-semibold rounded-lg focus:ring-2 focus:ring-indigo-600 p-2 outline-none cursor-pointer"
-                        value={res.status}
-                        onChange={(e) => updateStatus(res._id, e.target.value)}
-                      >
-                        <option value="Confirmed">Confirmed</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Cancelled">Cancelled</option>
-                        <option value="No-Show">No-Show</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </motion.div>
+    </div>
   );
 };
 

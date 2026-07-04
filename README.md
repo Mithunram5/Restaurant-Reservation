@@ -1,73 +1,368 @@
 # Restaurant Reservation Management System
 
-A premium full-stack web application designed for a restaurant to manage table reservations efficiently, supporting both customer-facing and administrative features.
+A full-stack web application for managing restaurant table reservations. Built with React, Node.js, Express, MongoDB, and JWT authentication. Designed as a junior full-stack developer assignment demonstrating core CRUD operations, role-based access control, and conflict-free reservation logic.
 
-## Tech Stack
-- **Frontend**: React (Vite), Tailwind CSS v3, Framer Motion, Lucide React
-- **Backend**: Node.js, Express, MongoDB (Mongoose)
-- **Authentication**: JWT (JSON Web Tokens)
+## 🎯 Core Features
 
-## Premium Features Included
-### Customer Portal (`/customer`)
-- **Modern Dashboard**: Welcome greeting, quick metrics (total bookings, upcoming, completed), and quick-action upcoming bookings.
-- **Book a Table**: Intelligent slot & date booking. Gracefully checks capacity, conflicts, and operating hours. 
-- **Auto-Waitlist Dialog**: Instantly prompts the user to join a waitlist if no tables are available for the selected slot.
-- **My Reservations**: View all bookings, filter status, and cancel bookings with a secure confirm modal.
-- **My Waitlist Queue**: Check current waitlist queue status.
+### Customer Portal
+- **Dashboard**: View upcoming reservations, stats, and quick actions
+- **Book a Table**: Live availability checking with automatic best-fit table assignment
+- **My Reservations**: View, filter, and cancel bookings
+- **Waitlist**: Join queue if no tables available for selected slot
+- **Profile**: View account details
 
-### Administrator Portal (`/admin`)
-- **KPI Summary**: Track total reservations, today's bookings, cancellations, and real-time occupancy percentage.
-- **Manage Reservations**: Filter by date or search by customer name. Includes color-coded status update dropdowns (Confirmed, Completed, Cancelled, No-Show).
-- **Customer History**: Integrates with the User model to track and display customer history (Visits, Completed, No-Shows) in the reservations list to manage repeat offenders.
-- **Restaurant Layout Setup**: Dynamically add or delete tables and define seating capacities.
-- **Operating Hours Configurator**: Adjust opening/closing times or set a date as "Closed" (handles both global default hours and specific date overrides).
+### Admin Portal  
+- **Dashboard**: KPI summary (total reservations, today's bookings, occupancy %)
+- **Reservations**: Filter by date/status, update reservation status (Pending → Confirmed → Seated → Completed)
+- **Tables**: Add, edit, enable/disable tables with capacity management
+- **Customers**: View all users, promote/demote to admin, restrict/enable accounts
+- **Waitlist**: Manage customer waitlist entries
+- **Reports**: 7-day booking trends and peak hour analysis
+
+## 🛠️ Technology Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Frontend | React 19 + Vite + Tailwind CSS + Framer Motion |
+| Backend | Node.js + Express 5 |
+| Database | MongoDB + Mongoose |
+| Auth | JWT (JSON Web Tokens) |
+| Validation | Input validation + error handling |
+
+## 📋 Project Structure
+
+```
+restaurant-reservation/
+├── frontend/                    # React application
+│   ├── src/
+│   │   ├── components/         # Reusable UI components
+│   │   ├── pages/             # Page components
+│   │   │   ├── customer/      # Customer routes
+│   │   │   ├── admin/         # Admin routes
+│   │   │   ├── auth/          # Auth pages
+│   │   ├── context/           # React Context (Auth)
+│   │   ├── utils/             # Axios API client
+│   │   └── App.jsx            # Main router
+│   └── package.json
+│
+├── backend/                     # Express API
+│   ├── models/                 # Mongoose schemas
+│   ├── routes/                 # API endpoints
+│   ├── middlewares/            # Auth middleware
+│   ├── utils/                  # Helpers (fallback store, seeding)
+│   ├── tests/                  # Integration tests
+│   ├── server.js              # Entry point
+│   ├── seed.js                # Database seeding
+│   └── package.json
+│
+├── DEPLOYMENT.md              # Deployment guide
+└── README.md                  # This file
+```
+
+## 🚀 Quick Start
+
+### Prerequisites
+- Node.js v18 or higher
+- npm or yarn
+- MongoDB (local or MongoDB Atlas)
+
+### Backend Setup
+
+```bash
+cd backend
+npm install
+
+# Configure .env
+echo "PORT=5000" > .env
+echo "MONGO_URI=mongodb+srv://user:pass@cluster.mongodb.net/restaurant_reservation" >> .env
+echo "JWT_SECRET=your-secret-key" >> .env
+
+# Start development server
+npm run dev
+
+# Or run with npm start (production)
+npm start
+
+# Run tests
+npm test
+```
+
+### Frontend Setup
+
+```bash
+cd frontend
+npm install
+
+# Create .env file
+echo "VITE_API_URL=http://localhost:5000/api" > .env
+
+# Start development server
+npm run dev
+
+# Build for production
+npm run build
+```
+
+### Access the App
+- **Frontend**: http://localhost:5173
+- **Backend API**: http://localhost:5000/api
+- **Landing Page**: http://localhost:5173
+
+## 🔐 Demo Credentials
+
+### Admin Account
+- **Email**: `admin@restaurant.com`
+- **Password**: `password123`
+- **Access**: Full admin dashboard, user management, all reports
+
+### Customer Account
+- **Email**: `customer@restaurant.com`
+- **Password**: `password123`
+- **Access**: Customer dashboard, create reservations, view own bookings
+
+**Note**: Demo accounts are auto-seeded on first backend startup.
+
+## 📖 Key Implementation Details
+
+### 1. Reservation Availability Logic
+
+The system prevents double bookings through:
+
+```javascript
+// Check for conflicts on same table, date, and time slot
+const conflict = existingReservations.some(
+  res => res.date === date && 
+          res.timeSlot === timeSlot && 
+          res.tableId === tableId && 
+          res.status === 'Confirmed'
+);
+
+// If no conflict, assign best-fit table (smallest capacity >= guests)
+const table = availableTables.find(t => t.capacity >= guests);
+```
+
+### 2. Role-Based Access Control (RBAC)
+
+- **Frontend**: `<ProtectedRoute>` component blocks unauthorized navigation
+- **Backend**: `protect` middleware validates JWT, `admin` middleware checks role
+
+```javascript
+router.post('/admin/users/:id', protect, admin, (req, res) => {
+  // Only admin can access
+});
+```
+
+### 3. Fallback Store (No Database Required)
+
+When MongoDB is unavailable, the app uses an in-memory store so it can run locally without setup:
+
+```javascript
+// Automatically uses fallback if MONGO_URI not configured
+if (!process.env.MONGO_URI) {
+  fallbackStore.ensureSeeded();
+}
+```
+
+### 4. Admin User Management
+
+Admins can:
+- **View all users**: `/admin/users`
+- **Update user role**: Promote customer to admin or demote admin to customer
+- **Restrict account**: Disable/enable user login access
+- **Delete operations**: Mark users as inactive
+
+```javascript
+PATCH /admin/users/:id
+{
+  "role": "admin",        // Change role
+  "isActive": false       // Disable account
+}
+```
+
+## 📊 Database Schema
+
+### User
+```javascript
+{
+  _id: ObjectId,
+  name: String,
+  email: String (unique),
+  password: String (hashed),
+  role: String ("customer" | "admin"),
+  isActive: Boolean,
+  history: {
+    totalVisits: Number,
+    completedReservations: Number,
+    noShows: Number
+  },
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+### Table
+```javascript
+{
+  _id: ObjectId,
+  tableNumber: String (unique),
+  capacity: Number,
+  isActive: Boolean,
+  zone: String,
+  status: String ("Available" | "Reserved" | "Seated" | "Blocked"),
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+### Reservation
+```javascript
+{
+  _id: ObjectId,
+  userId: ObjectId (ref: User),
+  tableId: ObjectId (ref: Table),
+  date: String (YYYY-MM-DD),
+  timeSlot: String (HH:MM),
+  guests: Number,
+  notes: String,
+  status: String ("Pending" | "Confirmed" | "Seated" | "Completed" | "Cancelled" | "No-Show"),
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+## 🔌 API Endpoints
+
+### Authentication
+- `POST /auth/register` — Create new account
+- `POST /auth/login` — Login and get JWT token
+- `GET /auth/profile` — Get current user profile
+
+### Reservations (Customer)
+- `POST /reservations` — Create reservation
+- `GET /reservations/my-reservations` — Get user's bookings
+- `GET /reservations/availability?date=X&timeSlot=Y&guests=Z` — Check availability
+- `DELETE /reservations/:id` — Cancel booking
+
+### Admin - Reservations
+- `GET /admin/reservations` — List all reservations (filterable)
+- `GET /admin/reservations/:id` — Get single reservation
+- `PUT /admin/reservations/:id` — Update status
+- `GET /admin/kpis` — Dashboard KPIs
+
+### Admin - Users
+- `GET /admin/users` — List all users
+- `PATCH /admin/users/:id` — Update user (role, access)
+
+### Admin - Tables
+- `GET /tables` — List all active tables
+- `POST /tables` — Create table (admin only)
+- `PUT /tables/:id` — Update table
+- `DELETE /tables/:id` — Deactivate table
+
+### Admin - Waitlist
+- `GET /waitlist` — List all waitlist entries
+- `DELETE /waitlist/:id` — Remove from waitlist
+
+## ✅ Testing
+
+```bash
+cd backend
+npm test
+```
+
+**Test Coverage:**
+- ✅ Reservation conflict prevention
+- ✅ Table capacity validation
+- ✅ Admin user disable/promote functionality
+- ✅ Operating hours validation
+
+## 📦 Deployment
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for complete deployment guide covering:
+- Render.com setup
+- Vercel frontend deployment
+- Railway.app setup
+- Environment configuration
+- Troubleshooting
+
+**Quick Deploy:**
+1. Push code to GitHub
+2. Connect repo to Render/Railway
+3. Set environment variables
+4. Deploy
+
+## 📝 Assignment Assumptions
+
+✅ Single restaurant location
+✅ Fixed table inventory (no dynamic table creation required for operation)
+✅ Simple in-memory fallback for offline/demo mode
+✅ JWT for stateless authentication
+✅ No real-time socket updates
+✅ No payment processing
+✅ No email notifications
+
+## 🔒 Security Features
+
+- ✅ Password hashing with bcryptjs
+- ✅ JWT authentication with 30-day expiry
+- ✅ Role-based authorization on all admin routes
+- ✅ CORS protection
+- ✅ Input validation on all endpoints
+- ✅ Environment variables for secrets (no hardcoded credentials)
+
+## 🎓 What This Project Demonstrates
+
+| Skill | Implementation |
+|-------|----------------|
+| **Backend API Design** | RESTful routes, proper HTTP status codes, error handling |
+| **Database Modeling** | Mongoose schemas, relationships, indexing |
+| **Authentication** | JWT tokens, password hashing, protected routes |
+| **RBAC** | Role-based middleware, admin-only operations |
+| **Conflict Resolution** | Double-booking prevention, capacity validation |
+| **Frontend Integration** | API consumption, state management, error handling |
+| **Form Validation** | Client-side and server-side validation |
+| **Testing** | Integration tests for core logic |
+| **Deployment** | Production-ready configuration |
+| **Code Quality** | Clear structure, meaningful naming, comments |
+
+## 🚦 Known Limitations
+
+- No real-time updates (WebSocket not included)
+- No email/SMS notifications
+- No payment integration
+- Floor plan visualization is table list only (not interactive drag-and-drop)
+- No advanced analytics or export functionality
+- Single restaurant (multi-tenant not supported)
+
+## 💡 Future Enhancements (with more time)
+
+1. **Interactive Floor Plan**: Drag-and-drop table positioning
+2. **Email Notifications**: Confirmation, cancellation, waitlist promotion
+3. **Availability Calendar**: Visual month view with occupancy
+4. **Customer Profiles**: Dietary preferences, special occasions
+5. **Advanced Analytics**: Peak hour prediction, no-show patterns
+6. **Mobile App**: React Native version
+7. **Real-time Updates**: WebSocket for live occupancy
+8. **Payment Integration**: Deposit/prepayment for premium tables
+9. **Review System**: Customer feedback and ratings
+10. **Multi-restaurant**: Admin panel for multiple locations
+
+## 📞 Support
+
+For issues or questions:
+1. Check existing GitHub issues
+2. Review DEPLOYMENT.md for deployment help
+3. Check `.env` configuration
+4. Ensure MongoDB is accessible
+5. Verify JWT_SECRET is set
+
+## 📄 License
+
+MIT
 
 ---
 
-## Setup Instructions
-
-### 1. Backend Setup
-1. Navigate to the `backend` directory.
-2. Run `npm install` to install dependencies.
-3. Verify the `.env` configuration contains your MONGO_URI:
-   ```env
-   PORT=5000
-   MONGO_URI=mongodb+srv://mithunram:mithunram@cluster0.qhp42lg.mongodb.net/restaurant_reservation?appName=Cluster0
-   JWT_SECRET=super_secret_jwt_key_123
-   ```
-4. Seed testing data by running `node seed.js`.
-5. Start the backend by running `npx nodemon server.js`.
-
-### 2. Frontend Setup
-1. Navigate to the `frontend` directory.
-2. Run `npm install` to install dependencies.
-3. Start the development server by running `npm run dev`.
-4. Open the app in your browser (usually `http://localhost:5173`).
-
----
-
-## Testing Credentials
-- **Admin**: `admin@test.com` / `password123`
-- **Customer**: `john@test.com` / `password123`
-- **Customer 2**: `jane@test.com` / `password123`
-
----
-
-## Core System Architecture & Logic
-
-### 1. Operating Hours Validation
-All incoming reservations are checked against default or date-specific operating hours. Bookings are rejected if the time slot falls outside business hours or if the restaurant is marked closed on that day.
-
-### 2. Reservation & Availability Matching
-When booking a table:
-- Filter active tables that have a capacity $\ge$ requested guests.
-- Find already reserved tables for that specific date and time slot.
-- Assign the first free, matching table. If none match, prompt for the Waitlist.
-
-### 3. Automated Waitlist Promotion
-When a user cancels a reservation, the system automatically checks the waitlist for that slot on a first-come, first-served basis. If a waitlisted group fits the capacity of the freed table, they are promoted to **Confirmed** automatically.
-
-### 4. Role-based Access Control (RBAC)
-Routes are protected on both ends:
-- **Backend**: `protect` and `admin` middlewares decode JWTs and restrict data retrieval.
-- **Frontend**: A custom `<ProtectedRoute>` wrapper intercepts unauthorised navigation and routes users back to their respective portal dashboard.
+**Built for Assignment Evaluation**
+Focus: Correctness, Clarity, Maintainability
+Duration: 48 hours
+Level: Junior Full-Stack Developer

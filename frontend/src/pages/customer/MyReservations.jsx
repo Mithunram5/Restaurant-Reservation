@@ -1,102 +1,89 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import api from '../../utils/api';
-import SkeletonCard from '../../components/SkeletonCard';
 import StatusBadge from '../../components/StatusBadge';
-import ConfirmDialog from '../../components/ConfirmDialog';
-import { Calendar, Trash2 } from 'lucide-react';
+import { ArrowRight, CalendarDays, Trash2 } from 'lucide-react';
 
 const MyReservations = () => {
+  const navigate = useNavigate();
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [cancelId, setCancelId] = useState(null);
 
-  const fetchReservations = async () => {
+  const loadReservations = async () => {
     try {
-      const res = await api.get('/reservations/my-reservations');
-      setReservations(res.data.sort((a,b) => new Date(b.date) - new Date(a.date)));
+      const response = await api.get('/reservations/my-reservations');
+      if (Array.isArray(response.data)) {
+        setReservations(response.data);
+      }
     } catch (err) {
-      toast.error('Failed to load reservations');
+      console.error('Failed to load reservations', err);
+      setReservations([]);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchReservations();
+    loadReservations();
   }, []);
 
-  const handleCancel = async () => {
-    if (!cancelId) return;
+  const handleCancel = async (reservationId) => {
+    if (!window.confirm('Cancel this reservation?')) {
+      return;
+    }
+
     try {
-      await api.delete(`/reservations/${cancelId}`);
-      toast.success('Reservation cancelled');
-      fetchReservations();
-    } catch (err) {
-      toast.error('Failed to cancel');
-    } finally {
-      setCancelId(null);
+      await api.delete(`/reservations/${reservationId}`);
+      toast.success('Reservation cancelled.');
+      await loadReservations();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to cancel reservation.');
     }
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">My Reservations</h1>
-      
-      {loading ? (
-        <div className="space-y-4"><SkeletonCard /><SkeletonCard /><SkeletonCard /></div>
-      ) : reservations.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-gray-100 p-16 text-center shadow-sm max-w-2xl mx-auto mt-12">
-          <div className="w-20 h-20 bg-indigo-50 text-indigo-500 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Calendar className="w-10 h-10" />
-          </div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">No reservations yet</h2>
-          <p className="text-gray-500 mb-8">You haven't booked any tables. Make a reservation to enjoy a great meal.</p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold text-slate-900">Reservations</h1>
+          <p className="mt-1 text-sm text-slate-600">Track and review each booking in one place.</p>
         </div>
-      ) : (
-        <div className="grid gap-4">
-          <AnimatePresence>
-            {reservations.map(res => (
-              <motion.div 
-                key={res._id}
-                initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-                className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 hover:shadow-md transition-shadow"
-              >
-                <div>
-                  <div className="flex items-center gap-3 mb-2">
-                    <h3 className="font-bold text-lg text-gray-900">{res.date}</h3>
-                    <StatusBadge status={res.status} />
-                  </div>
-                  <div className="text-gray-500 text-sm font-medium">
-                    {res.timeSlot} • {res.guests} Guests • Table {res.tableId?.tableNumber}
-                  </div>
-                </div>
-                
-                {['Confirmed', 'Pending'].includes(res.status) && (
-                  <button 
-                    onClick={() => setCancelId(res._id)}
-                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors w-full sm:w-auto justify-center"
-                  >
-                    <Trash2 className="w-4 h-4" /> Cancel
-                  </button>
-                )}
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
-      )}
+        <Link to="/customer/book" className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800">
+          <CalendarDays className="h-4 w-4" /> New booking
+        </Link>
+      </div>
 
-      <ConfirmDialog 
-        isOpen={!!cancelId}
-        title="Cancel Reservation"
-        message="Are you sure you want to cancel this reservation? This action cannot be undone."
-        confirmText="Yes, Cancel"
-        variant="danger"
-        onConfirm={handleCancel}
-        onClose={() => setCancelId(null)}
-      />
-    </motion.div>
+      <div className="panel overflow-hidden">
+        {loading ? (
+          <div className="p-8 text-center text-sm text-slate-500">Loading reservations...</div>
+        ) : reservations.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">You do not have any reservations yet.</div>
+        ) : (
+          <div className="divide-y divide-slate-200">
+            {reservations.map((reservation) => (
+              <div key={reservation._id} className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{reservation.date} • {reservation.timeSlot}</p>
+                  <p className="mt-1 text-sm text-slate-500">Table {reservation.tableId?.tableNumber || 'TBD'} • {reservation.guests} guests</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <StatusBadge status={reservation.status} />
+                  <Link to={`/customer/reservations/${reservation._id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-primary">
+                    View details <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  {reservation.status !== 'Cancelled' && (
+                    <button type="button" onClick={() => handleCancel(reservation._id)} className="inline-flex items-center gap-1 text-sm font-semibold text-rose-600">
+                      <Trash2 className="h-4 w-4" /> Cancel
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 };
 

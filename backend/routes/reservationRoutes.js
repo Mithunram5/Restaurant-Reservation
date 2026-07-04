@@ -4,9 +4,14 @@ const Reservation = require('../models/Reservation');
 const Table = require('../models/Table');
 const OperatingHours = require('../models/OperatingHours');
 const { protect } = require('../middlewares/authMiddleware');
+const fallbackStore = require('../utils/fallbackStore');
 
 // Helper to check operating hours
 const checkOperatingHours = async (date, timeSlot) => {
+  if (fallbackStore.isFallbackMode()) {
+    return fallbackStore.isOperatingHoursOpen(date, timeSlot);
+  }
+
   let hours = await OperatingHours.findOne({ date });
   if (!hours) {
     hours = await OperatingHours.findOne({ date: 'default' });
@@ -18,25 +23,35 @@ const checkOperatingHours = async (date, timeSlot) => {
 // Create a reservation
 router.post('/', protect, async (req, res) => {
   try {
-    const { date, timeSlot, guests } = req.body;
-    
-    // Check operating hours
+    const { date, timeSlot: bodyTimeSlot, time: bodyTime, guests, notes } = req.body;
+    const timeSlot = bodyTimeSlot || bodyTime;
+
+    if (!date || !timeSlot || typeof guests !== 'number' || guests < 1) {
+      return res.status(400).json({ message: 'Missing required fields: date, timeSlot (or time), guests' });
+    }
+
     const isOpen = await checkOperatingHours(date, timeSlot);
     if (!isOpen) {
       return res.status(400).json({ message: 'Restaurant is closed or slot is outside operating hours' });
     }
 
-    // Find available table
+    if (fallbackStore.isFallbackMode()) {
+      const result = fallbackStore.reserveTable({ userId: req.user._id, date, timeSlot, guests, notes });
+      if (!result.ok) {
+        return res.status(400).json({ message: result.error });
+      }
+      return res.status(201).json(result.reservation);
+    }
+
     const allTables = await Table.find({ isActive: true, capacity: { $gte: guests } }).sort({ capacity: 1 });
     if (allTables.length === 0) {
       return res.status(400).json({ message: 'No table large enough for this party size' });
     }
 
-    // Check for overlapping reservations
     const existingReservations = await Reservation.find({ date, timeSlot, status: 'Confirmed' });
-    const reservedTableIds = existingReservations.map(r => r.tableId.toString());
+    const reservedTableIds = new Set(existingReservations.map((reservation) => reservation.tableId.toString()));
 
-    const availableTable = allTables.find(t => !reservedTableIds.includes(t._id.toString()));
+    const availableTable = allTables.find((table) => !reservedTableIds.has(table._id.toString()));
 
     if (!availableTable) {
       return res.status(400).json({ message: 'No available tables for this time slot. Please join the waitlist.' });
@@ -52,60 +67,86 @@ router.post('/', protect, async (req, res) => {
     });
 
     await reservation.save();
-    res.status(201).json(reservation);
+    return res.status(201).json(reservation);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    return res.status(500).json({ message: error.message });
   }
 });
 
 // Get user's own reservations
 router.get('/my-reservations', protect, async (req, res) => {
   try {
+    if (fallbackStore.isFallbackMode()) {
+      return res.json(fallbackStore.listReservations({ userId: req.user._id }));
+    }
+
     const reservations = await Reservation.find({ userId: req.user._id }).populate('tableId');
-    res.json(reservations);
+    return res.json(reservations);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// Live availability lookup for customer booking
+router.get('/availability', protect, async (req, res) => {
+  try {
+    const { date, timeSlot, guests: guestsParam } = req.query;
+    const guests = Number(guestsParam);
+
+    if (!date || !timeSlot || Number.isNaN(guests) || guests < 1) {
+      return res.status(400).json({ message: 'date, timeSlot, and guests are required' });
+    }
+
+    const isOpen = await checkOperatingHours(date, timeSlot);
+    if (!isOpen) {
+      return res.json({ available: false, message: 'This slot is outside operating hours or the restaurant is closed.' });
+    }
+
+    if (fallbackStore.isFallbackMode()) {
+      const state = fallbackStore.getState();
+      const matchingTables = state.tables.filter((table) => table.isActive && table.capacity >= guests);
+      const reservedIds = state.reservations
+        .filter((reservation) => reservation.date === date && reservation.timeSlot === timeSlot && reservation.status === 'Confirmed')
+        .map((reservation) => reservation.tableId);
+      const availableTable = matchingTables.find((table) => !reservedIds.includes(table._id));
+      if (!availableTable) {
+        return res.json({ available: false, message: 'No available tables. Guests may join the waitlist.' });
+      }
+      return res.json({ available: true, bestFit: { tableNumber: availableTable.tableNumber, capacity: availableTable.capacity }, message: 'Table available for the selected slot.' });
+    }
+
+    const allTables = await Table.find({ isActive: true, capacity: { $gte: guests } }).sort({ capacity: 1 });
+    const reserved = await Reservation.find({ date, timeSlot, status: 'Confirmed' }).select('tableId');
+    const reservedTableIds = new Set(reserved.map((reservation) => reservation.tableId.toString()));
+    const availableTable = allTables.find((table) => !reservedTableIds.has(table._id.toString()));
+
+    if (!availableTable) {
+      return res.json({ available: false, message: 'No available tables. Guests may join the waitlist.' });
+    }
+
+    return res.json({ available: true, bestFit: { tableNumber: availableTable.tableNumber, capacity: availableTable.capacity }, message: 'Table available for the selected slot.' });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
   }
 });
 
 // Cancel reservation (User can cancel their own)
 router.delete('/:id', protect, async (req, res) => {
   try {
-    const reservation = await Reservation.findOne({ _id: req.params.id, userId: req.user._id });
-    if (!reservation) return res.status(404).json({ message: 'Reservation not found' });
-    
-    reservation.status = 'Cancelled';
-    await reservation.save();
-
-    // Promote waitlist logic
-    const Waitlist = require('../models/Waitlist');
-    const waitingEntry = await Waitlist.findOne({ 
-      date: reservation.date, 
-      timeSlot: reservation.timeSlot, 
-      status: 'Waiting',
-      guests: { $lte: reservation.tableId.capacity } // Can fit on the freed table
-    }).sort({ createdAt: 1 }); // First come first serve
-
-    if (waitingEntry) {
-      // Create a new reservation for the waitlisted user
-      const newRes = new Reservation({
-        userId: waitingEntry.userId,
-        tableId: reservation.tableId._id,
-        date: reservation.date,
-        timeSlot: reservation.timeSlot,
-        guests: waitingEntry.guests,
-        status: 'Confirmed'
-      });
-      await newRes.save();
-
-      // Mark waitlist entry as Promoted
-      waitingEntry.status = 'Promoted';
-      await waitingEntry.save();
+    if (fallbackStore.isFallbackMode()) {
+      const cancelled = fallbackStore.cancelReservation(req.params.id, req.user._id);
+      if (!cancelled) return res.status(404).json({ message: 'Reservation not found' });
+      return res.json({ message: 'Reservation cancelled' });
     }
 
-    res.json({ message: 'Reservation cancelled, waitlist processed if applicable' });
+    const reservation = await Reservation.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!reservation) return res.status(404).json({ message: 'Reservation not found' });
+
+    reservation.status = 'Cancelled';
+    await reservation.save();
+    return res.json({ message: 'Reservation cancelled' });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    return res.status(500).json({ message: error.message });
   }
 });
 

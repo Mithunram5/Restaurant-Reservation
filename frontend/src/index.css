@@ -1,9 +1,31 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  * { box-sizing: border-box; }
+  html { font-family: 'Inter', sans-serif; background-color: #f5f7ff; }
   body {
-    @apply bg-background text-gray-900;
+    @apply bg-background text-slate-900 antialiased;
+    background-image: radial-gradient(circle at top left, rgba(99, 102, 241, 0.16), transparent 28%), linear-gradient(135deg, #f8fbff 0%, #f5f2ff 100%);
   }
+  #root { min-height: 100vh; }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { @apply bg-transparent; }
+  ::-webkit-scrollbar-thumb { @apply rounded-full border-2 border-background bg-slate-300; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-slate-400; }
+}
+
+@layer utilities {
+  .panel {
+    @apply rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-white to-indigo-50/70 shadow-soft;
+  }
+  .input {
+    @apply w-full rounded-xl border border-slate-200 bg-white/90 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-primary focus:ring-2 focus:ring-indigo-100;
+  }
+  .page-shell { @apply mx-auto flex w-full max-w-7xl flex-col gap-6; }
+  .brand-glow { box-shadow: 0 16px 45px rgba(99, 102, 241, 0.18); }
 }

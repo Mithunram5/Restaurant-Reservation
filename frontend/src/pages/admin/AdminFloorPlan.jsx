@@ -1,323 +1,254 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import api from '../../utils/api';
 import { toast } from 'sonner';
-import { 
-  Move, GitMerge, FileText, ArrowRightLeft, 
-  Coffee, ShoppingBag, Truck, LayoutGrid, Printer,
-  Edit, Save, Plus, Trash2, X
-} from 'lucide-react';
+import api from '../../utils/api';
+import { RefreshCw, Map, Armchair, Sparkles, Users, LayoutGrid, Move, Info } from 'lucide-react';
+
+const sampleTables = [
+  { _id: '1', tableNumber: '1', capacity: 2, status: 'Available', zone: 'Main Dining', x: 80, y: 80, shape: 'circle' },
+  { _id: '2', tableNumber: '3', capacity: 4, status: 'Reserved', zone: 'Main Dining', x: 220, y: 120, shape: 'square' },
+  { _id: '3', tableNumber: '8', capacity: 6, status: 'Seated', zone: 'Private Room', x: 420, y: 80, shape: 'circle' },
+  { _id: '4', tableNumber: '12', capacity: 8, status: 'Available', zone: 'Patio', x: 560, y: 180, shape: 'square' },
+];
+
+const statusClasses = {
+  Available: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+  Reserved: 'border-indigo-200 bg-indigo-50 text-indigo-900',
+  Seated: 'border-sky-200 bg-sky-50 text-sky-900',
+  Blocked: 'border-slate-200 bg-slate-100 text-slate-700',
+};
+
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
 const AdminFloorPlan = () => {
-  const [tables, setTables] = useState([]);
+  const [tables, setTables] = useState(sampleTables);
   const [loading, setLoading] = useState(true);
-  const [selectedZone, setSelectedZone] = useState('Zone 1');
-  const [editMode, setEditMode] = useState(false);
-  const [activeTable, setActiveTable] = useState(null);
-  
-  // Dragging states
-  const canvasRef = useRef(null);
+  const [selectedTable, setSelectedTable] = useState(null);
   const [draggingTableId, setDraggingTableId] = useState(null);
-  const dragOffset = useRef({ x: 0, y: 0 });
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const boardRef = useRef(null);
 
-  const fetchTables = async () => {
+  const load = async () => {
+    setLoading(true);
     try {
-      const res = await api.get('/tables');
-      setTables(res.data);
-    } catch (err) {
-      toast.error('Failed to fetch tables');
+      const response = await api.get('/tables');
+      if (Array.isArray(response.data) && response.data.length > 0) {
+        setTables(response.data.map((table) => ({
+          ...table,
+          x: table.x ?? 80,
+          y: table.y ?? 80,
+          shape: table.shape || 'square',
+        })));
+      } else {
+        setTables(sampleTables);
+      }
+    } catch (error) {
+      toast.error('Unable to load tables, using fallback layout.');
+      setTables(sampleTables);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchTables();
+    load();
   }, []);
 
-  const handleTableStatusChange = async (tableId, newStatus) => {
+  const zones = useMemo(
+    () => tables.reduce((accumulator, table) => {
+      const zone = table.zone || 'Unassigned';
+      if (!accumulator[zone]) accumulator[zone] = [];
+      accumulator[zone].push(table);
+      return accumulator;
+    }, {}),
+    [tables]
+  );
+
+  const moveTable = (id, nextX, nextY) => {
+    setTables((current) => current.map((table) => (table._id === id ? { ...table, x: nextX, y: nextY } : table)));
+  };
+
+  const saveTablePosition = async (tableId, nextX, nextY) => {
     try {
-      const res = await api.put(`/tables/${tableId}`, { status: newStatus });
-      setTables(tables.map(t => t._id === tableId ? res.data : t));
-      toast.success(`Table status updated to ${newStatus}`);
-    } catch (err) {
-      toast.error('Failed to update table status');
+      await api.put(`/tables/${tableId}`, { x: nextX, y: nextY });
+      toast.success('Table layout updated');
+    } catch (error) {
+      toast.error('Failed to save table position');
     }
   };
 
-  // Drag & drop logic
-  const handleMouseDown = (e, table) => {
-    if (!editMode) return;
-    e.preventDefault();
+  const handleTablePointerDown = (table, event) => {
+    if (!boardRef.current) return;
+    const boardRect = boardRef.current.getBoundingClientRect();
+    const pointerX = event.clientX - boardRect.left;
+    const pointerY = event.clientY - boardRect.top;
     setDraggingTableId(table._id);
-    
-    // Calculate mouse position relative to table element
-    const rect = e.currentTarget.getBoundingClientRect();
-    dragOffset.current = {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top
-    };
+    setSelectedTable(table);
+    setDragOffset({ x: pointerX - table.x, y: pointerY - table.y });
+    boardRef.current.setPointerCapture(event.pointerId);
   };
 
-  const handleMouseMove = (e) => {
-    if (!draggingTableId || !canvasRef.current) return;
-    
-    const canvasRect = canvasRef.current.getBoundingClientRect();
-    let newX = e.clientX - canvasRect.left - dragOffset.current.x;
-    let newY = e.clientY - canvasRect.top - dragOffset.current.y;
-    
-    // Boundaries check
-    newX = Math.max(0, Math.min(newX, canvasRect.width - 80));
-    newY = Math.max(0, Math.min(newY, canvasRect.height - 80));
-
-    setTables(prev => prev.map(t => t._id === draggingTableId ? { ...t, x: newX, y: newY } : t));
+  const handleBoardPointerMove = (event) => {
+    if (!draggingTableId || !boardRef.current) return;
+    const boardRect = boardRef.current.getBoundingClientRect();
+    const nextX = clamp(event.clientX - boardRect.left - dragOffset.x, 20, boardRect.width - 110);
+    const nextY = clamp(event.clientY - boardRect.top - dragOffset.y, 20, boardRect.height - 100);
+    moveTable(draggingTableId, nextX, nextY);
   };
 
-  const handleMouseUp = async () => {
+  const handleBoardPointerUp = async (event) => {
     if (!draggingTableId) return;
-    const table = tables.find(t => t._id === draggingTableId);
-    if (table) {
-      try {
-        await api.put(`/tables/${table._id}`, { x: table.x, y: table.y });
-      } catch (err) {
-        toast.error('Failed to save table position');
-      }
+    if (boardRef.current?.hasPointerCapture(event.pointerId)) {
+      boardRef.current.releasePointerCapture(event.pointerId);
+    }
+    const moved = tables.find((table) => table._id === draggingTableId);
+    if (moved) {
+      await saveTablePosition(draggingTableId, moved.x, moved.y);
     }
     setDraggingTableId(null);
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'Seated': return 'bg-blue-500 border-blue-600 shadow-blue-500/20 text-white';
-      case 'Check Dropped': return 'bg-amber-500 border-amber-600 shadow-amber-500/20 text-white';
-      case 'Paid': return 'bg-emerald-500 border-emerald-600 shadow-emerald-500/20 text-white';
-      case 'Reserved': return 'bg-indigo-500 border-indigo-600 shadow-indigo-500/20 text-white';
-      case 'Blocked': return 'bg-slate-700 border-slate-800 shadow-slate-700/20 text-white';
-      case 'Available':
-      default:
-        return 'bg-sky-400 border-sky-500 shadow-sky-400/20 text-white';
-    }
-  };
-
-  const activeZoneTables = tables.filter(t => t.zone === selectedZone);
-
-  // Statistics calculation
-  const stats = {
-    seated: tables.filter(t => t.status === 'Seated').length,
-    reserved: tables.filter(t => t.status === 'Reserved').length,
-    checkDropped: tables.filter(t => t.status === 'Check Dropped').length,
-    paid: tables.filter(t => t.status === 'Paid').length,
-    available: tables.filter(t => t.status === 'Available').length,
-    blocked: tables.filter(t => t.status === 'Blocked').length,
-    pax: tables.reduce((acc, t) => acc + (t.status !== 'Available' && t.status !== 'Blocked' ? t.capacity : 0), 0)
-  };
+  const selectedDetails = selectedTable || tables[0] || { tableNumber: '-', capacity: '-', status: '-', zone: '-' };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }} 
-      animate={{ opacity: 1 }} 
-      className="flex flex-col h-[calc(100vh-8rem)] select-none bg-slate-900 text-slate-100 rounded-3xl overflow-hidden shadow-2xl border border-slate-800"
-    >
-      {/* Top bar & Zone tabs */}
-      <div className="flex flex-wrap items-center justify-between bg-slate-950 border-b border-slate-800 p-4 gap-4">
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={() => setSelectedZone('Zone 1')}
-            className={`px-5 py-2 rounded-xl text-sm font-bold transition-all ${selectedZone === 'Zone 1' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/35' : 'text-slate-400 hover:text-slate-200 bg-slate-900/50'}`}
-          >
-            Zone 1
-          </button>
-          <button 
-            onClick={() => setSelectedZone('Zone 2')}
-            className={`px-5 py-2 rounded-xl text-sm font-bold transition-all ${selectedZone === 'Zone 2' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/35' : 'text-slate-400 hover:text-slate-200 bg-slate-900/50'}`}
-          >
-            Zone 2
-          </button>
-          <button 
-            onClick={() => setSelectedZone('Zone 3')}
-            className={`px-5 py-2 rounded-xl text-sm font-bold transition-all ${selectedZone === 'Zone 3' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/35' : 'text-slate-400 hover:text-slate-200 bg-slate-900/50'}`}
-          >
-            Zone 3
-          </button>
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold text-slate-900">Interactive floor plan</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-600">
+            Drag tables to reposition them on the map, then click any table to review capacity and availability. The layout is saved automatically when you finish moving a table.
+          </p>
         </div>
-
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={() => setEditMode(!editMode)}
-            className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all ${editMode ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-lg shadow-amber-500/25' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'}`}
-          >
-            {editMode ? <Save className="w-4 h-4"/> : <Edit className="w-4 h-4"/>}
-            {editMode ? 'Lock Layout' : 'Edit Layout'}
-          </button>
-        </div>
+        <button onClick={load} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+          <RefreshCw className="h-4 w-4" /> Refresh
+        </button>
       </div>
 
-      {/* Main Body: Interactive Map + Sidebar */}
-      <div className="flex-1 flex overflow-hidden relative">
-        
-        {/* Visual Map Grid */}
-        <div 
-          ref={canvasRef}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          className="flex-1 relative bg-slate-900/40 bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:24px_24px] overflow-hidden"
-        >
-          {loading ? (
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+      <div className="grid gap-4 xl:grid-cols-[1.5fr_0.9fr]">
+        <div className="rounded-[2rem] border border-slate-200 bg-slate-50 p-6 shadow-sm">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-primary">
+              <LayoutGrid className="h-4 w-4" /> Dining room canvas
             </div>
-          ) : activeZoneTables.length === 0 ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-2">
-              <LayoutGrid className="w-12 h-12 stroke-[1.5]" />
-              <p className="font-semibold">No tables in this zone.</p>
-              <p className="text-xs">Add tables in the Tables page or edit the layout.</p>
+            <div className="inline-flex items-center gap-1 rounded-full bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm">
+              <Move className="h-4 w-4" /> Drag to reposition
             </div>
-          ) : (
-            activeZoneTables.map(table => (
-              <div
-                key={table._id}
-                onMouseDown={(e) => handleMouseDown(e, table)}
-                onClick={() => !editMode && setActiveTable(table)}
-                style={{ left: `${table.x}px`, top: `${table.y}px` }}
-                className={`absolute w-20 h-20 rounded-2xl flex flex-col items-center justify-center cursor-pointer border-2 transition-shadow select-none shadow-md ${
-                  table.shape === 'circle' ? 'rounded-full' : ''
-                } ${getStatusColor(table.status)} ${
-                  activeTable?._id === table._id ? 'ring-4 ring-white shadow-xl scale-105' : ''
-                } ${editMode ? 'cursor-move hover:scale-105 active:scale-105 border-dashed border-amber-300' : 'hover:scale-[1.03]'}`}
-              >
-                <span className="text-xs opacity-75 font-semibold">T{table.tableNumber}</span>
-                <span className="text-lg font-black">{table.capacity}</span>
-                <span className="text-[9px] uppercase tracking-wider opacity-90 font-medium">{table.status}</span>
-              </div>
-            ))
-          )}
+          </div>
+
+          <div
+            ref={boardRef}
+            onPointerMove={handleBoardPointerMove}
+            onPointerUp={handleBoardPointerUp}
+            onPointerLeave={handleBoardPointerUp}
+            className="relative min-h-[560px] overflow-hidden rounded-[1.75rem] border border-slate-200 bg-gradient-to-br from-slate-100 via-white to-slate-50 p-4 shadow-inner"
+          >
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(148,163,184,0.05),transparent_28%),radial-gradient(circle_at_bottom_right,rgba(14,165,233,0.05),transparent_32%)]" />
+            <div className="pointer-events-none absolute inset-0 grid grid-cols-12 gap-x-2 opacity-30">
+              {Array.from({ length: 12 }).map((_, index) => (
+                <div key={index} className="h-full border-r border-slate-200" />
+              ))}
+            </div>
+            <div className="pointer-events-none absolute inset-0 grid grid-rows-10 gap-y-2 opacity-30">
+              {Array.from({ length: 10 }).map((_, index) => (
+                <div key={index} className="w-full border-b border-slate-200" />
+              ))}
+            </div>
+
+            {tables.map((table) => {
+              const isSelected = selectedTable?._id === table._id;
+              return (
+                <button
+                  key={table._id}
+                  type="button"
+                  onClick={() => setSelectedTable(table)}
+                  onPointerDown={(event) => handleTablePointerDown(table, event)}
+                  className={`absolute flex h-24 w-32 cursor-grab flex-col justify-between rounded-[1.5rem] border-2 p-3 text-left shadow-lg transition ${statusClasses[table.status] || statusClasses.Available} ${isSelected ? 'ring-2 ring-primary ring-offset-2 ring-offset-slate-50' : 'hover:-translate-y-0.5 hover:shadow-xl'}`}
+                  style={{ left: `${table.x}px`, top: `${table.y}px` }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">Table {table.tableNumber}</span>
+                    <span className="rounded-full border border-current px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.2em]">{table.shape}</span>
+                  </div>
+                  <div className="space-y-1 text-xs leading-tight">
+                    <p className="font-semibold">Cap {table.capacity}</p>
+                    <p className="text-slate-600">{table.status}</p>
+                    <p className="text-slate-500">{table.zone}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Sidebar Controls (Actions) */}
-        <div className="w-80 bg-slate-950 border-l border-slate-800 flex flex-col justify-between overflow-y-auto">
-          
-          {/* Top of Sidebar - Contextual Action Details */}
-          <div className="p-6 space-y-6">
-            <div>
-              <h3 className="text-xs font-black uppercase text-indigo-400 tracking-widest mb-4">Floor Plan Actions</h3>
-              
-              {activeTable ? (
-                <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-850 pb-3">
-                    <div>
-                      <h4 className="font-bold text-lg">Table {activeTable.tableNumber}</h4>
-                      <p className="text-xs text-slate-400">Capacity: {activeTable.capacity} pax</p>
-                    </div>
-                    <button 
-                      onClick={() => setActiveTable(null)} 
-                      className="p-1 hover:bg-slate-850 rounded-lg text-slate-400 hover:text-slate-200"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-                  
-                  {/* Status Options */}
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Change Status</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {['Available', 'Reserved', 'Seated', 'Check Dropped', 'Paid', 'Blocked'].map((status) => (
-                        <button
-                          key={status}
-                          onClick={() => handleTableStatusChange(activeTable._id, status)}
-                          className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                            activeTable.status === status
-                              ? 'bg-indigo-600 border-indigo-500 text-white'
-                              : 'bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-300'
-                          }`}
-                        >
-                          {status}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-sm text-slate-400 text-center py-8 border border-dashed border-slate-800 rounded-2xl bg-slate-900/10">
-                  Select a table to change status or manage live actions.
-                </div>
-              )}
+        <aside className="space-y-4">
+          <div className="panel rounded-[2rem] p-6">
+            <div className="flex items-center gap-3 text-sm font-semibold uppercase tracking-[0.2em] text-slate-600">
+              <Info className="h-4 w-4 text-primary" /> Quick controls
             </div>
-
-            {/* Quick Actions */}
-            <div className="space-y-3">
-              <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Quick Actions</h3>
-              <div className="grid grid-cols-2 gap-3">
-                <SidebarButton icon={<Move className="w-4 h-4"/>} label="Move Table" onClick={() => toast.info('Click and drag in edit mode')} />
-                <SidebarButton icon={<GitMerge className="w-4 h-4"/>} label="Merge Table" onClick={() => toast.info('Feature integrated with floor manager')} />
-                <SidebarButton icon={<ArrowRightLeft className="w-4 h-4"/>} label="Move Line" onClick={() => toast.info('POS Synced')} />
-                <SidebarButton icon={<FileText className="w-4 h-4"/>} label="Split Checks" onClick={() => toast.success('Bill splitting layout generated')} />
+            <div className="mt-5 space-y-4">
+              <div className="rounded-3xl border border-slate-200 bg-white p-4">
+                <p className="text-sm text-slate-500">Selected table</p>
+                <p className="mt-2 text-xl font-semibold text-slate-900">Table {selectedDetails.tableNumber}</p>
+                <div className="mt-3 grid gap-3 text-sm text-slate-600">
+                  <div className="flex items-center justify-between rounded-2xl bg-slate-50 p-3">
+                    <span>Capacity</span>
+                    <span>{selectedDetails.capacity} guests</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-2xl bg-slate-50 p-3">
+                    <span>Status</span>
+                    <span>{selectedDetails.status}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-2xl bg-slate-50 p-3">
+                    <span>Zone</span>
+                    <span>{selectedDetails.zone}</span>
+                  </div>
+                </div>
               </div>
-            </div>
 
-            {/* New Order */}
-            <div className="space-y-3">
-              <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">New Order</h3>
-              <div className="flex flex-col gap-2">
-                <OrderButton icon={<Coffee className="w-4 h-4"/>} label="Dine-in Order" color="bg-sky-600 hover:bg-sky-700" onClick={() => toast.success('New Dine-in ticket open')} />
-                <OrderButton icon={<ShoppingBag className="w-4 h-4"/>} label="Take Away" color="bg-amber-600 hover:bg-amber-700" onClick={() => toast.success('Take Away Ticket open')} />
-                <OrderButton icon={<Truck className="w-4 h-4"/>} label="Delivery Ticket" color="bg-emerald-600 hover:bg-emerald-700" onClick={() => toast.success('Delivery slip generated')} />
+              <div className="rounded-3xl border border-slate-200 bg-white p-4">
+                <p className="text-sm font-semibold text-slate-800">Floor plan metrics</p>
+                <div className="mt-4 space-y-3 text-sm text-slate-600">
+                  <div className="flex items-center justify-between rounded-2xl bg-slate-50 p-3">
+                    <span>Available tables</span>
+                    <span>{tables.filter((table) => table.status === 'Available').length}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-2xl bg-slate-50 p-3">
+                    <span>Reserved tables</span>
+                    <span>{tables.filter((table) => table.status === 'Reserved').length}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-2xl bg-slate-50 p-3">
+                    <span>Seated tables</span>
+                    <span>{tables.filter((table) => table.status === 'Seated').length}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-slate-200 bg-white p-4">
+                <p className="text-sm font-semibold text-slate-800">Zones</p>
+                <div className="mt-3 space-y-2 text-sm">
+                  {Object.entries(zones).map(([zone, zoneTables]) => (
+                    <div key={zone} className="flex items-center justify-between rounded-2xl bg-slate-50 px-3 py-2">
+                      <span>{zone}</span>
+                      <span className="font-semibold text-slate-800">{zoneTables.length}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Bottom of Sidebar - Utilities */}
-          <div className="p-6 border-t border-slate-850 bg-slate-950/80 space-y-2">
-            <button className="w-full flex items-center justify-center gap-2 py-3 bg-slate-850 hover:bg-slate-800 text-slate-200 font-bold rounded-xl text-xs uppercase tracking-wider transition-colors border border-slate-800">
-              <Printer className="w-4 h-4" /> Print Reservations
-            </button>
+          <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-slate-600">
+              <SparkIcon className="h-4 w-4 text-primary" /> Tips
+            </div>
+            <p className="mt-3 text-sm leading-6 text-slate-600">
+              Click any table for details, then drag it to a new position. Layout changes are saved automatically, and the board stays responsive for your current floor plan.
+            </p>
           </div>
-
-        </div>
-      </div>
-
-      {/* Bottom status counts bar */}
-      <div className="bg-slate-950 border-t border-slate-800 px-6 py-4 flex flex-wrap gap-6 items-center justify-between text-xs font-semibold text-slate-400">
-        <div className="flex flex-wrap gap-5">
-          <StatusCount label="SEATED" count={stats.seated} color="bg-blue-500" />
-          <StatusCount label="RESERVED" count={stats.reserved} color="bg-indigo-500" />
-          <StatusCount label="CHECK DROPPED" count={stats.checkDropped} color="bg-amber-500" />
-          <StatusCount label="PAID" count={stats.paid} color="bg-emerald-500" />
-          <StatusCount label="AVAILABLE" count={stats.available} color="bg-sky-400" />
-          <StatusCount label="BLOCKED" count={stats.blocked} color="bg-slate-700" />
-        </div>
-        <div className="flex gap-4 border-l border-slate-800 pl-6">
-          <span>PAX SEATED: <strong className="text-white text-sm">{stats.pax}</strong></span>
-        </div>
+        </aside>
       </div>
     </motion.div>
   );
 };
-
-const SidebarButton = ({ icon, label, onClick }) => (
-  <button 
-    onClick={onClick}
-    className="flex flex-col items-center gap-2 p-3 bg-slate-900 border border-slate-850 hover:border-slate-750 text-slate-200 hover:text-white rounded-xl transition-all text-[11px] font-bold"
-  >
-    {icon}
-    <span>{label}</span>
-  </button>
-);
-
-const OrderButton = ({ icon, label, color, onClick }) => (
-  <button 
-    onClick={onClick}
-    className={`w-full flex items-center justify-center gap-3 py-3 ${color} text-white font-bold rounded-xl text-xs uppercase tracking-wider transition-all shadow-sm`}
-  >
-    {icon}
-    <span>{label}</span>
-  </button>
-);
-
-const StatusCount = ({ label, count, color }) => (
-  <div className="flex items-center gap-2">
-    <span className={`w-3 h-3 rounded-full ${color}`}></span>
-    <span>{label}: <strong className="text-slate-100">{count}</strong></span>
-  </div>
-);
 
 export default AdminFloorPlan;

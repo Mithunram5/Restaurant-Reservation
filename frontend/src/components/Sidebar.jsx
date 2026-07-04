@@ -1,45 +1,56 @@
 import { NavLink } from 'react-router-dom';
-import { LogOut, X, Menu } from 'lucide-react';
 import { useState } from 'react';
+import { LogOut, Menu, X, UtensilsCrossed } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 
-const Sidebar = ({ items, title, subtitle, onLogout }) => {
-  const [isOpen, setIsOpen] = useState(false);
+const Sidebar = ({ items, title, subtitle, onLogout, role }) => {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const isAdmin = role === 'admin';
 
-  const sidebarContent = (
-    <div className="h-full flex flex-col bg-indigo-950 text-white w-64">
-      <div className="p-6 border-b border-indigo-900/50">
-        <h2 className="text-2xl font-bold tracking-tight text-white mb-1">{title}</h2>
-        <p className="text-indigo-300 text-sm">{subtitle}</p>
+  const SidebarContent = () => (
+    <div className="flex h-full flex-col overflow-y-auto bg-[linear-gradient(135deg,_#111827_0%,_#312e81_55%,_#0f172a_100%)] text-slate-100">
+      <div className="border-b border-white/10 px-6 py-6">
+        <div className="flex items-center gap-3">
+          <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${isAdmin ? 'bg-white text-slate-900 shadow-lg shadow-indigo-400/20' : 'bg-indigo-500/90 text-white'}`}>
+            <UtensilsCrossed className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold tracking-tight text-white">{title}</h2>
+            <p className="mt-0.5 text-xs text-slate-300">{subtitle}</p>
+          </div>
+        </div>
       </div>
-      
-      <div className="flex-1 overflow-y-auto py-6 px-4 space-y-1.5">
+
+      <nav className="flex-1 space-y-1 px-3 py-5">
         {items.map((item) => {
           const Icon = item.icon;
           return (
             <NavLink
               key={item.path}
               to={item.path}
-              onClick={() => setIsOpen(false)}
-              end={item.path === '/customer' || item.path === '/admin'}
-              className={({ isActive }) => 
-                `flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium ${
-                  isActive ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : 'text-indigo-200 hover:bg-indigo-900/50 hover:text-white'
+              onClick={() => setMobileOpen(false)}
+              end={['/admin', '/customer'].includes(item.path)}
+              className={({ isActive }) =>
+                `flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
+                  isActive ? 'bg-white/15 text-white shadow-lg shadow-indigo-500/20' : 'text-slate-300 hover:bg-white/10 hover:text-white'
                 }`
               }
             >
-              <Icon className="w-5 h-5" />
-              {item.label}
+              <span className="flex items-center gap-3">
+                <Icon className="h-4 w-4" />
+                {item.label}
+              </span>
             </NavLink>
           );
         })}
-      </div>
+      </nav>
 
-      <div className="p-4 border-t border-indigo-900/50">
-        <button 
+      <div className="border-t border-white/10 px-3 py-4">
+        <button
           onClick={onLogout}
-          className="flex items-center gap-3 px-4 py-3 w-full text-left text-red-400 hover:bg-red-500/10 rounded-xl transition-colors font-medium"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
         >
-          <LogOut className="w-5 h-5" />
+          <LogOut className="h-4 w-4" />
           Sign Out
         </button>
       </div>
@@ -48,36 +59,42 @@ const Sidebar = ({ items, title, subtitle, onLogout }) => {
 
   return (
     <>
-      {/* Mobile Toggle */}
-      <div className="lg:hidden fixed top-4 left-4 z-50">
-        <button 
-          onClick={() => setIsOpen(true)}
-          className="p-2 bg-indigo-950 text-white rounded-lg shadow-lg"
-        >
-          <Menu className="w-6 h-6" />
-        </button>
+      <button
+        onClick={() => setMobileOpen(true)}
+        className="fixed left-4 top-4 z-50 rounded-xl border border-slate-200 bg-white p-2.5 text-slate-900 lg:hidden"
+      >
+        <Menu className="h-5 w-5" />
+      </button>
+
+      <div className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:w-64 lg:flex-col">
+        <SidebarContent />
       </div>
 
-      {/* Desktop Sidebar */}
-      <div className="hidden lg:block fixed inset-y-0 left-0 z-40 w-64 shadow-2xl">
-        {sidebarContent}
-      </div>
-
-      {/* Mobile Sidebar Overlay */}
-      {isOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setIsOpen(false)} />
-          <div className="relative w-64 max-w-sm h-full bg-indigo-950 shadow-2xl">
-            <button 
-              onClick={() => setIsOpen(false)}
-              className="absolute top-4 right-4 p-2 text-indigo-200 hover:bg-indigo-900 rounded-full"
+      <AnimatePresence>
+        {mobileOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileOpen(false)}
+              className="fixed inset-0 z-50 bg-slate-950/70 lg:hidden"
+            />
+            <motion.div
+              initial={{ x: -280 }}
+              animate={{ x: 0 }}
+              exit={{ x: -280 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+              className="fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 lg:hidden"
             >
-              <X className="w-6 h-6" />
-            </button>
-            {sidebarContent}
-          </div>
-        </div>
-      )}
+              <button onClick={() => setMobileOpen(false)} className="absolute right-4 top-4 rounded-lg p-2 text-slate-400 hover:text-white">
+                <X className="h-5 w-5" />
+              </button>
+              <SidebarContent />
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </>
   );
 };

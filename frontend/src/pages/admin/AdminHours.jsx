@@ -1,133 +1,133 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import api from '../../utils/api';
-import SkeletonCard from '../../components/SkeletonCard';
 import { toast } from 'sonner';
-import { Clock, Calendar, Save } from 'lucide-react';
+import { Clock, Calendar, Save, Sun, Moon, Ban, Sparkles } from 'lucide-react';
 
 const AdminHours = () => {
-  const [hours, setHours] = useState([]);
+  const [configs, setConfigs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [formData, setFormData] = useState({ date: 'default', openTime: '11:00', closeTime: '22:00', isClosed: false });
+  const [form, setForm] = useState({ date: 'default', openTime: '11:00', closeTime: '22:00', isClosed: false });
+  const [saving, setSaving] = useState(false);
 
-  const fetchHours = async () => {
+  const load = async () => {
     try {
-      const res = await api.get('/admin/operating-hours');
-      setHours(res.data.sort((a,b) => a.date === 'default' ? -1 : 1));
-    } catch (err) {
-      toast.error('Failed to load operating hours');
+      const response = await api.get('/admin/operating-hours');
+      setConfigs((response.data || []).sort((a, b) => (a.date === 'default' ? -1 : 1)));
+    } catch {
+      toast.error('Failed to load hours');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchHours();
+    load();
   }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setSaving(true);
     try {
-      await api.post('/admin/operating-hours', formData);
-      toast.success('Operating hours saved!');
-      fetchHours();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save hours');
+      await api.post('/admin/operating-hours', form);
+      toast.success('Operating hours saved.');
+      load();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to save');
+    } finally {
+      setSaving(false);
     }
   };
 
+  const loadPreset = (config) => setForm({ date: config.date, openTime: config.openTime, closeTime: config.closeTime, isClosed: config.isClosed });
+
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-8 max-w-5xl mx-auto">
-      <h1 className="text-3xl font-bold text-gray-900 mb-6">Operating Hours</h1>
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold text-slate-900">Operating hours</h1>
+          <p className="mt-1 text-sm text-slate-600">Set global defaults or tailor hours for special occasions and holidays.</p>
+        </div>
+        <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-sm font-semibold text-primary">
+          <Sparkles className="h-4 w-4" /> Service planner
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* Set Hours Form */}
-        <div className="lg:col-span-1">
-          <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 sticky top-8">
-            <h2 className="text-lg font-bold mb-6 flex items-center gap-2"><Clock className="text-indigo-500 w-5 h-5"/> Configure Hours</h2>
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5 uppercase tracking-wider">Target Date</label>
-                <div className="relative">
-                  <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input 
-                    type="text" placeholder="'default' or YYYY-MM-DD" required
-                    className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-600 outline-none font-medium"
-                    value={formData.date} onChange={e => setFormData({...formData, date: e.target.value})}
-                  />
-                </div>
-                <p className="text-xs text-gray-400 mt-1.5 ml-1">Use 'default' for standard hours.</p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1.5 uppercase tracking-wider">Opens At</label>
-                  <input 
-                    type="time" required disabled={formData.isClosed}
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-600 outline-none font-medium disabled:opacity-50"
-                    value={formData.openTime} onChange={e => setFormData({...formData, openTime: e.target.value})}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1.5 uppercase tracking-wider">Closes At</label>
-                  <input 
-                    type="time" required disabled={formData.isClosed}
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-600 outline-none font-medium disabled:opacity-50"
-                    value={formData.closeTime} onChange={e => setFormData({...formData, closeTime: e.target.value})}
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center gap-3 p-4 border border-gray-200 rounded-xl cursor-pointer hover:bg-gray-50 transition-colors">
-                <input 
-                  type="checkbox" className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-600"
-                  checked={formData.isClosed} onChange={e => setFormData({...formData, isClosed: e.target.checked})}
-                />
-                <span className="font-semibold text-gray-800">Mark as Closed</span>
-              </label>
-
-              <button type="submit" className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2">
-                <Save className="w-5 h-5" /> Save Configuration
-              </button>
-            </form>
+      <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
+        <div className="panel p-6">
+          <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">
+            <Clock className="h-4 w-4 text-primary" /> Configure hours
           </div>
+
+          <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+            <label className="block">
+              <span className="mb-2 block text-sm font-semibold text-slate-700">Date or preset</span>
+              <div className="relative">
+                <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input type="text" required placeholder="default or YYYY-MM-DD" className="input pl-10" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} />
+              </div>
+            </label>
+
+            <div className={`space-y-4 transition-opacity ${form.isClosed ? 'opacity-40' : ''}`}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"><Sun className="h-4 w-4 text-amber-500" /> Opens</span>
+                  <input type="time" className="input" value={form.openTime} onChange={(event) => setForm({ ...form, openTime: event.target.value })} />
+                </label>
+                <label className="block">
+                  <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"><Moon className="h-4 w-4 text-indigo-500" /> Closes</span>
+                  <input type="time" className="input" value={form.closeTime} onChange={(event) => setForm({ ...form, closeTime: event.target.value })} />
+                </label>
+              </div>
+            </div>
+
+            <button type="button" onClick={() => setForm((current) => ({ ...current, isClosed: !current.isClosed }))} className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-sm font-semibold transition ${form.isClosed ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
+              <span className="flex items-center gap-2">
+                <Ban className="h-4 w-4" /> Mark as closed
+              </span>
+              <span className={`rounded-full px-2 py-1 text-xs ${form.isClosed ? 'bg-rose-100 text-rose-700' : 'bg-white text-slate-600'}`}>{form.isClosed ? 'Closed' : 'Open'}</span>
+            </button>
+
+            <button type="submit" disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70">
+              <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save configuration'}
+            </button>
+          </form>
         </div>
 
-        {/* Existing Configurations */}
-        <div className="lg:col-span-2">
-          <h2 className="text-xl font-bold text-gray-900 mb-6">Active Configurations</h2>
-          {loading ? (
-            <div className="space-y-4"><SkeletonCard variant="row"/><SkeletonCard variant="row"/></div>
-          ) : hours.length === 0 ? (
-            <div className="p-12 text-center text-gray-500 bg-white rounded-3xl border border-gray-100">No configurations found.</div>
-          ) : (
-            <div className="grid gap-4">
-              <AnimatePresence>
-                {hours.map(h => (
-                  <motion.div 
-                    key={h._id}
-                    initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
-                    className={`p-6 rounded-3xl border shadow-sm flex flex-col sm:flex-row justify-between sm:items-center gap-4 ${h.date === 'default' ? 'bg-indigo-50 border-indigo-100' : 'bg-white border-gray-100'}`}
-                  >
-                    <div>
-                      <div className="flex items-center gap-3 mb-1">
-                        <h3 className={`font-bold text-lg ${h.date === 'default' ? 'text-indigo-900' : 'text-gray-900'}`}>
-                          {h.date === 'default' ? 'Global Default Hours' : `Specific Date: ${h.date}`}
-                        </h3>
-                        {h.isClosed && <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-red-100 text-red-700">CLOSED</span>}
-                      </div>
-                      <p className={`text-sm font-medium ${h.date === 'default' ? 'text-indigo-600' : 'text-gray-500'}`}>
-                        {h.isClosed ? 'Restaurant is closed for this period.' : `Open from ${h.openTime} to ${h.closeTime}`}
-                      </p>
-                    </div>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
+        <div className="panel p-6">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Saved configurations</h2>
+              <p className="text-sm text-slate-500">Choose a preset to update it quickly.</p>
             </div>
+          </div>
+
+          {loading ? (
+            <div className="space-y-3">
+              {[...Array(3)].map((_, index) => <div key={index} className="h-20 animate-pulse rounded-2xl border border-slate-200 bg-slate-50" />)}
+            </div>
+          ) : configs.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">No operating hours have been configured yet.</div>
+          ) : (
+            <AnimatePresence>
+              <div className="space-y-3">
+                {configs.map((config) => (
+                  <motion.button key={config._id} type="button" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} onClick={() => loadPreset(config)} className={`w-full rounded-2xl border p-4 text-left transition ${config.date === 'default' ? 'border-primary/20 bg-primary/5' : config.isClosed ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-slate-900">{config.date === 'default' ? 'Global default' : config.date}</p>
+                        <p className="mt-1 text-sm text-slate-500">{config.isClosed ? 'Restaurant closed' : `${config.openTime} – ${config.closeTime}`}</p>
+                      </div>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${config.isClosed ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}`}>
+                        {config.isClosed ? 'Closed' : 'Open'}
+                      </span>
+                    </div>
+                  </motion.button>
+                ))}
+              </div>
+            </AnimatePresence>
           )}
         </div>
-
       </div>
     </motion.div>
   );

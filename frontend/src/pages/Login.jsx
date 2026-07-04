@@ -1,75 +1,78 @@
-import { useState, useContext } from 'react';
+import { useContext, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { useNavigate, Link } from 'react-router-dom';
+import { ArrowRight, Lock, Mail, UtensilsCrossed } from 'lucide-react';
 import { toast } from 'sonner';
-import { motion } from 'framer-motion';
-import { Utensils } from 'lucide-react';
 
 const Login = () => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const { login } = useContext(AuthContext);
   const navigate = useNavigate();
+  const { login } = useContext(AuthContext);
+  const [form, setForm] = useState({ email: 'customer@restaurant.com', password: 'password123' });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setError('');
+
     try {
-      await login(email, password);
-      toast.success('Logged in successfully');
-      navigate('/');
+      const user = await login(form.email, form.password);
+      toast.success(`Welcome back, ${user.name}`);
+      navigate(user.role === 'admin' ? '/admin' : '/customer');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Login failed');
+      setError(err.response?.data?.message || 'Unable to sign in right now.');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&q=80')] bg-cover bg-center">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative z-10 w-full max-w-md p-8 bg-white/10 backdrop-blur-md rounded-2xl shadow-2xl border border-white/20 text-white"
-      >
-        <div className="flex flex-col items-center mb-8">
-          <Utensils className="w-12 h-12 mb-2 text-primary" />
-          <h2 className="text-3xl font-bold">ReserveTable</h2>
-          <p className="text-sm text-gray-200">Sign in to manage your bookings</p>
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
+      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-soft">
+        <div className="mb-8 flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-white">
+            <UtensilsCrossed className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-lg font-semibold text-slate-900">ReserveFlow</p>
+            <p className="text-sm text-slate-500">Operator sign in</p>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <h1 className="text-2xl font-semibold text-slate-900">Sign in</h1>
+        <p className="mt-2 text-sm text-slate-600">Use your workspace credentials to continue.</p>
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium mb-1">Email</label>
-            <input 
-              type="email" 
-              required
-              className="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary text-white placeholder-gray-300"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+            <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="email">Email</label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input id="email" type="email" className="input pl-9" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+            </div>
           </div>
+
           <div>
-            <label className="block text-sm font-medium mb-1">Password</label>
-            <input 
-              type="password" 
-              required
-              className="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary text-white placeholder-gray-300"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="password">Password</label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input id="password" type="password" className="input pl-9" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+            </div>
           </div>
-          <button 
-            type="submit"
-            className="w-full py-3 px-4 bg-primary hover:bg-indigo-600 text-white font-medium rounded-lg transition-colors"
-          >
-            Sign In
+
+          {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p> : null}
+
+          <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70">
+            {loading ? 'Signing in...' : 'Continue'}
+            <ArrowRight className="h-4 w-4" />
           </button>
         </form>
-        <p className="mt-6 text-center text-sm text-gray-200">
-          Don't have an account? <Link to="/register" className="text-indigo-300 hover:underline">Register here</Link>
+
+        <p className="mt-6 text-center text-sm text-slate-600">
+          Need an account?{' '}
+          <Link to="/register" className="font-semibold text-primary">Create one</Link>
         </p>
-      </motion.div>
+      </div>
     </div>
   );
 };
