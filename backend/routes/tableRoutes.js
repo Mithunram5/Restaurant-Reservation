@@ -4,21 +4,23 @@ const Table = require('../models/Table');
 const { protect, admin } = require('../middlewares/authMiddleware');
 const fallbackStore = require('../utils/fallbackStore');
 
-// Get all tables
 router.get('/', protect, async (req, res) => {
   try {
+    const includeInactive = req.query.all === 'true' && req.user?.role === 'admin';
+
     if (fallbackStore.isFallbackMode()) {
-      return res.json(fallbackStore.listTables());
+      const tables = fallbackStore.listTables();
+      return res.json(includeInactive ? tables : tables.filter((table) => table.isActive));
     }
 
-    const tables = await Table.find({ isActive: true });
+    const filter = includeInactive ? {} : { isActive: true };
+    const tables = await Table.find(filter).sort({ tableNumber: 1 });
     return res.json(tables);
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
 });
 
-// Add a table (Admin only)
 router.post('/', protect, admin, async (req, res) => {
   try {
     if (fallbackStore.isFallbackMode()) {
@@ -26,8 +28,13 @@ router.post('/', protect, admin, async (req, res) => {
       return res.status(201).json(table);
     }
 
-    const { tableNumber, capacity, zone, x, y, shape, status } = req.body;
-    const table = new Table({ tableNumber, capacity, zone, x, y, shape, status });
+    const { tableNumber, capacity, zone, status } = req.body;
+    const table = new Table({
+      tableNumber,
+      capacity,
+      zone: zone || 'Main Hall',
+      status: status || 'Active',
+    });
     await table.save();
     return res.status(201).json(table);
   } catch (error) {
@@ -35,7 +42,6 @@ router.post('/', protect, admin, async (req, res) => {
   }
 });
 
-// Update a table
 router.put('/:id', protect, admin, async (req, res) => {
   try {
     if (fallbackStore.isFallbackMode()) {
@@ -44,13 +50,12 @@ router.put('/:id', protect, admin, async (req, res) => {
     }
 
     const table = await Table.findByIdAndUpdate(req.params.id, req.body, { new: true });
-    return res.json(table);
+    return table ? res.json(table) : res.status(404).json({ message: 'Table not found' });
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
 });
 
-// Delete (deactivate) a table
 router.delete('/:id', protect, admin, async (req, res) => {
   try {
     if (fallbackStore.isFallbackMode()) {
@@ -58,7 +63,7 @@ router.delete('/:id', protect, admin, async (req, res) => {
       return table ? res.json({ message: 'Table removed' }) : res.status(404).json({ message: 'Table not found' });
     }
 
-    const table = await Table.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
+    await Table.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
     return res.json({ message: 'Table removed' });
   } catch (error) {
     return res.status(500).json({ message: error.message });

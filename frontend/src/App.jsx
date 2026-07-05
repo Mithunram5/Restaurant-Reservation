@@ -18,9 +18,7 @@ import AdminReservations from './pages/admin/AdminReservations';
 import AdminReservationDetails from './pages/admin/AdminReservationDetails';
 import AdminTables from './pages/admin/AdminTables';
 import AdminCustomers from './pages/admin/AdminCustomers';
-import AdminWaitlist from './pages/admin/AdminWaitlist';
 import AdminReports from './pages/admin/AdminReports';
-import AdminHours from './pages/admin/AdminHours';
 
 const ProtectedRoute = ({ children, role }) => {
   const { user, loading } = useContext(AuthContext);
@@ -30,7 +28,7 @@ const ProtectedRoute = ({ children, role }) => {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-300 border-t-primary"></div>
-          <p className="text-sm text-slate-600">Loading workspace...</p>
+          <p className="text-sm text-slate-600">Loading...</p>
         </div>
       </div>
     );
@@ -66,9 +64,7 @@ function App() {
           <Route path="reservations/:id" element={<AdminReservationDetails />} />
           <Route path="tables" element={<AdminTables />} />
           <Route path="customers" element={<AdminCustomers />} />
-          <Route path="waitlist" element={<AdminWaitlist />} />
           <Route path="reports" element={<AdminReports />} />
-          <Route path="hours" element={<AdminHours />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

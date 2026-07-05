@@ -5,12 +5,12 @@ const mongoose = require('mongoose');
 const buildId = () => crypto.randomUUID();
 
 const createSeedTables = () => [
-  { _id: buildId(), tableNumber: '1', capacity: 2, isActive: true, zone: 'Main Dining', x: 120, y: 120, shape: 'circle', status: 'Available' },
-  { _id: buildId(), tableNumber: '2', capacity: 2, isActive: true, zone: 'Main Dining', x: 120, y: 260, shape: 'circle', status: 'Reserved' },
-  { _id: buildId(), tableNumber: '3', capacity: 4, isActive: true, zone: 'Main Dining', x: 280, y: 120, shape: 'square', status: 'Available' },
-  { _id: buildId(), tableNumber: '4', capacity: 4, isActive: true, zone: 'Patio', x: 280, y: 260, shape: 'square', status: 'Seated' },
-  { _id: buildId(), tableNumber: '5', capacity: 6, isActive: true, zone: 'Private Room', x: 480, y: 190, shape: 'circle', status: 'Available' },
-  { _id: buildId(), tableNumber: '6', capacity: 8, isActive: true, zone: 'Private Room', x: 620, y: 180, shape: 'square', status: 'Reserved' }
+  { _id: buildId(), tableNumber: 'T1', capacity: 2, isActive: true, zone: 'Window', x: 120, y: 120, shape: 'circle', status: 'Active' },
+  { _id: buildId(), tableNumber: 'T2', capacity: 2, isActive: true, zone: 'Window', x: 120, y: 260, shape: 'circle', status: 'Active' },
+  { _id: buildId(), tableNumber: 'T3', capacity: 4, isActive: true, zone: 'Main Hall', x: 280, y: 120, shape: 'square', status: 'Active' },
+  { _id: buildId(), tableNumber: 'T4', capacity: 4, isActive: true, zone: 'Main Hall', x: 280, y: 260, shape: 'square', status: 'Active' },
+  { _id: buildId(), tableNumber: 'T5', capacity: 6, isActive: true, zone: 'Private', x: 480, y: 190, shape: 'circle', status: 'Active' },
+  { _id: buildId(), tableNumber: 'T10', capacity: 10, isActive: true, zone: 'Private', x: 620, y: 180, shape: 'square', status: 'Active' },
 ];
 
 let state = null;
@@ -308,10 +308,10 @@ const getDashboardStats = () => {
   const stateSnapshot = getState();
   const totalReservations = stateSnapshot.reservations.length;
   const today = new Date().toISOString().split('T')[0];
-  const todaysBookings = stateSnapshot.reservations.filter((reservation) => reservation.date === today && reservation.status === 'Confirmed').length;
+  const todaysBookings = stateSnapshot.reservations.filter((reservation) => reservation.date === today && ['Confirmed', 'Pending'].includes(reservation.status)).length;
   const cancelled = stateSnapshot.reservations.filter((reservation) => reservation.status === 'Cancelled').length;
   const totalCapacity = stateSnapshot.tables.filter((table) => table.isActive).reduce((sum, table) => sum + table.capacity, 0);
-  const todaysConfirmed = stateSnapshot.reservations.filter((reservation) => reservation.date === today && reservation.status === 'Confirmed');
+  const todaysConfirmed = stateSnapshot.reservations.filter((reservation) => reservation.date === today && ['Confirmed', 'Pending'].includes(reservation.status));
   const reservedCapacity = todaysConfirmed.reduce((sum, reservation) => sum + (stateSnapshot.tables.find((table) => table._id === reservation.tableId)?.capacity || 0), 0);
   const occupancyPercentage = totalCapacity > 0 ? Math.round(Math.min(100, (reservedCapacity / totalCapacity) * 100)) : 0;
 
@@ -319,8 +319,90 @@ const getDashboardStats = () => {
     totalReservations,
     todaysBookings,
     cancelled,
-    occupancyPercentage
+    occupancyPercentage,
   };
+};
+
+const getReportsData = () => {
+  const stateSnapshot = getState();
+  const now = new Date();
+
+  const dailyBookings = [];
+  for (let i = 6; i >= 0; i -= 1) {
+    const day = new Date(now);
+    day.setDate(now.getDate() - i);
+    const key = day.toISOString().split('T')[0];
+    const count = stateSnapshot.reservations.filter((reservation) => reservation.date === key && reservation.status !== 'Cancelled').length;
+    dailyBookings.push({
+      date: key,
+      label: day.toLocaleDateString('en-US', { weekday: 'short' }),
+      count,
+    });
+  }
+
+  const peakHoursMap = {};
+  stateSnapshot.reservations
+    .filter((reservation) => reservation.status !== 'Cancelled')
+    .forEach((reservation) => {
+      peakHoursMap[reservation.timeSlot] = (peakHoursMap[reservation.timeSlot] || 0) + 1;
+    });
+
+  const peakHours = Object.entries(peakHoursMap)
+    .map(([timeSlot, count]) => ({ timeSlot, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  const tableUsageMap = {};
+  stateSnapshot.reservations
+    .filter((reservation) => reservation.status !== 'Cancelled')
+    .forEach((reservation) => {
+      tableUsageMap[reservation.tableId] = (tableUsageMap[reservation.tableId] || 0) + 1;
+    });
+
+  const topTables = Object.entries(tableUsageMap)
+    .map(([tableId, count]) => {
+      const table = stateSnapshot.tables.find((candidate) => candidate._id === tableId);
+      return {
+        tableNumber: table?.tableNumber || 'Unknown',
+        zone: table?.zone || '',
+        count,
+      };
+    })
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5);
+
+  return { dailyBookings, peakHours, topTables };
+};
+
+const getOccupiedTables = (date) => {
+  const stateSnapshot = getState();
+  const targetDate = date || new Date().toISOString().split('T')[0];
+
+  return stateSnapshot.tables
+    .filter((table) => table.isActive)
+    .map((table) => {
+      const reservation = stateSnapshot.reservations.find(
+        (candidate) => candidate.tableId === table._id
+          && candidate.date === targetDate
+          && ['Confirmed', 'Pending'].includes(candidate.status)
+      );
+      const user = reservation ? stateSnapshot.users.find((candidate) => candidate._id === reservation.userId) : null;
+
+      return {
+        ...sanitizeTable(table),
+        liveStatus: reservation ? 'Occupied' : table.status,
+        reservation: reservation
+          ? {
+              _id: reservation._id,
+              timeSlot: reservation.timeSlot,
+              guests: reservation.guests,
+              status: reservation.status,
+              customerName: user?.name || 'Guest',
+              customerEmail: user?.email || '',
+            }
+          : null,
+      };
+    });
 };
 
 module.exports = {
@@ -350,5 +432,7 @@ module.exports = {
   createWaitlistEntry,
   listWaitlist,
   cancelWaitlistEntry,
-  getDashboardStats
+  getDashboardStats,
+  getReportsData,
+  getOccupiedTables,
 };

@@ -8,7 +8,7 @@ const tableSchema = new mongoose.Schema({
   x: { type: Number, default: 100 },
   y: { type: Number, default: 100 },
   shape: { type: String, enum: ['square', 'circle'], default: 'square' },
-  status: { type: String, enum: ['Available', 'Reserved', 'Seated', 'Check Dropped', 'Paid', 'Blocked'], default: 'Available' }
+  status: { type: String, enum: ['Active', 'Occupied', 'Reserved', 'Blocked'], default: 'Active' }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Table', tableSchema);

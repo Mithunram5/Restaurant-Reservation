@@ -5,19 +5,19 @@ export default {
     extend: {
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
-        display: ['Inter', 'system-ui', 'sans-serif'],
       },
       colors: {
-        primary: '#6366F1',
-        secondary: '#8B5CF6',
-        success: '#10B981',
-        danger: '#F43F5E',
-        background: '#F5F7FF',
-        card: '#FFFFFF',
-        accent: '#F59E0B',
+        primary: '#0f172a',
+        secondary: '#334155',
+        success: '#16a34a',
+        danger: '#dc2626',
+        background: '#f8fafc',
+        card: '#ffffff',
+        sidebar: '#111827',
+        accent: '#2563eb',
       },
       boxShadow: {
-        soft: '0 12px 35px rgba(99, 102, 241, 0.12)',
+        soft: '0 1px 3px rgba(15, 23, 42, 0.08), 0 8px 24px rgba(15, 23, 42, 0.06)',
       },
     },
   },

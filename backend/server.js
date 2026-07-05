@@ -10,7 +10,23 @@ const Table = require('./models/Table');
 const OperatingHours = require('./models/OperatingHours');
 
 const app = express();
-app.use(cors());
+
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  process.env.FRONTEND_URL,
+].filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(null, true);
+  },
+  credentials: true,
+}));
 app.use(express.json());
 
 const PORT = process.env.PORT || 5000;
@@ -52,12 +68,12 @@ const seedDefaultData = async () => {
     const tableCount = await Table.countDocuments();
     if (tableCount === 0) {
       await Table.create([
-        { tableNumber: '1', capacity: 2, isActive: true, zone: 'Main Dining', x: 120, y: 120, shape: 'circle', status: 'Available' },
-        { tableNumber: '2', capacity: 2, isActive: true, zone: 'Main Dining', x: 120, y: 260, shape: 'circle', status: 'Reserved' },
-        { tableNumber: '3', capacity: 4, isActive: true, zone: 'Main Dining', x: 280, y: 120, shape: 'square', status: 'Available' },
-        { tableNumber: '4', capacity: 4, isActive: true, zone: 'Patio', x: 280, y: 260, shape: 'square', status: 'Available' },
-        { tableNumber: '5', capacity: 6, isActive: true, zone: 'Private Room', x: 480, y: 190, shape: 'circle', status: 'Available' },
-        { tableNumber: '6', capacity: 8, isActive: true, zone: 'Private Room', x: 620, y: 180, shape: 'square', status: 'Reserved' }
+        { tableNumber: 'T1', capacity: 2, isActive: true, zone: 'Window', status: 'Active' },
+        { tableNumber: 'T2', capacity: 2, isActive: true, zone: 'Window', status: 'Active' },
+        { tableNumber: 'T3', capacity: 4, isActive: true, zone: 'Main Hall', status: 'Active' },
+        { tableNumber: 'T4', capacity: 4, isActive: true, zone: 'Main Hall', status: 'Active' },
+        { tableNumber: 'T5', capacity: 6, isActive: true, zone: 'Private', status: 'Active' },
+        { tableNumber: 'T10', capacity: 10, isActive: true, zone: 'Private', status: 'Active' },
       ]);
     }
 
@@ -78,27 +94,31 @@ connectDatabase().then(() => {
   }
 });
 
-// Routes
 const authRoutes = require('./routes/authRoutes');
 const tableRoutes = require('./routes/tableRoutes');
 const reservationRoutes = require('./routes/reservationRoutes');
-const waitlistRoutes = require('./routes/waitlistRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/tables', tableRoutes);
 app.use('/api/reservations', reservationRoutes);
-app.use('/api/waitlist', waitlistRoutes);
 app.use('/api/admin', adminRoutes);
 
 app.get('/', (req, res) => {
-  res.send('Restaurant Reservation API');
+  res.json({ message: 'Tavola Restaurant Reservation API', status: 'ok' });
 });
 
-// Error handling middleware
+app.get('/api/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    database: mongoose.connection.readyState === 1 ? 'connected' : 'fallback',
+    timestamp: new Date().toISOString(),
+  });
+});
+
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({ message: err.message || 'Something went wrong!' });
 });
 
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+app.listen(PORT, () => console.log(`Tavola API running on port ${PORT}`));

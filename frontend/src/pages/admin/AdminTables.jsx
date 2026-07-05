@@ -1,18 +1,25 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../utils/api';
-import { Plus, PencilLine, Ban, CheckCircle2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Plus, Trash2 } from 'lucide-react';
+import { formatDisplayTime } from '../../utils/time';
 
-const emptyForm = { tableNumber: '', capacity: 2, zone: 'Main Dining', status: 'Available' };
+const emptyForm = { tableNumber: '', capacity: 2, zone: 'Main Hall', status: 'Active' };
 
 const AdminTables = () => {
   const [tables, setTables] = useState([]);
   const [form, setForm] = useState(emptyForm);
-  const [editingId, setEditingId] = useState(null);
+  const [occupancy, setOccupancy] = useState([]);
 
   const loadTables = async () => {
     try {
-      const response = await api.get('/tables');
-      setTables(Array.isArray(response.data) ? response.data : []);
+      const [tablesResponse, occupancyResponse] = await Promise.all([
+        api.get('/tables', { params: { all: 'true' } }),
+        api.get('/admin/tables/occupancy'),
+      ]);
+      setTables(Array.isArray(tablesResponse.data) ? tablesResponse.data : []);
+      setOccupancy(Array.isArray(occupancyResponse.data) ? occupancyResponse.data : []);
     } catch (error) {
       console.error('Failed to load tables', error);
     }
@@ -20,136 +27,129 @@ const AdminTables = () => {
 
   useEffect(() => {
     loadTables();
+    const interval = setInterval(loadTables, 30000);
+    return () => clearInterval(interval);
   }, []);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     try {
-      const payload = {
+      await api.post('/tables', {
         tableNumber: form.tableNumber.trim(),
         capacity: Number(form.capacity),
         zone: form.zone.trim(),
         status: form.status,
-      };
-
-      if (editingId) {
-        await api.put(`/tables/${editingId}`, payload);
-      } else {
-        await api.post('/tables', payload);
-      }
-
+      });
       setForm(emptyForm);
-      setEditingId(null);
+      toast.success('Table added.');
       loadTables();
     } catch (error) {
-      console.error('Failed to save table', error);
+      toast.error(error.response?.data?.message || 'Failed to add table.');
     }
   };
 
-  const handleEdit = (table) => {
-    setEditingId(table._id);
-    setForm({ tableNumber: table.tableNumber, capacity: table.capacity, zone: table.zone, status: table.status });
+  const handleStatusChange = async (table, status) => {
+    try {
+      await api.put(`/tables/${table._id}`, { status });
+      loadTables();
+    } catch (error) {
+      toast.error('Failed to update table status.');
+    }
   };
 
-  const handleDisable = async (table) => {
+  const handleDelete = async (table) => {
     try {
       await api.delete(`/tables/${table._id}`);
+      toast.success('Table removed.');
       loadTables();
     } catch (error) {
-      console.error('Failed to remove table', error);
+      toast.error('Failed to remove table.');
     }
   };
 
-  const handleEnable = async (table) => {
-    try {
-      await api.put(`/tables/${table._id}`, { ...table, isActive: true, status: 'Available' });
-      loadTables();
-    } catch (error) {
-      console.error('Failed to restore table', error);
-    }
-  };
+  const getLiveStatus = (tableId) => occupancy.find((entry) => entry._id === tableId);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold text-slate-900">Tables</h1>
-          <p className="mt-1 text-sm text-slate-600">Manage the restaurant floor plan, seating capacity, and table availability.</p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-semibold text-slate-900">Tables</h1>
+        <p className="mt-1 text-sm text-slate-600">Manage the restaurant&apos;s floor plan.</p>
       </div>
 
       <div className="panel p-5">
-        <form onSubmit={handleSubmit} className="grid gap-4 md:grid-cols-4">
-          <label className="block text-sm text-slate-600">
-            <span className="mb-2 block font-semibold text-slate-700">Table number</span>
-            <input required className="input" value={form.tableNumber} onChange={(event) => setForm({ ...form, tableNumber: event.target.value })} />
+        <form onSubmit={handleSubmit} className="grid gap-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
+          <label className="block">
+            <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Table number</span>
+            <input required className="input" placeholder="T11" value={form.tableNumber} onChange={(event) => setForm({ ...form, tableNumber: event.target.value })} />
           </label>
-          <label className="block text-sm text-slate-600">
-            <span className="mb-2 block font-semibold text-slate-700">Capacity</span>
+          <label className="block">
+            <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Capacity</span>
             <select className="input" value={form.capacity} onChange={(event) => setForm({ ...form, capacity: Number(event.target.value) })}>
               {[2, 4, 6, 8, 10, 12].map((capacity) => <option key={capacity} value={capacity}>{capacity} seats</option>)}
             </select>
           </label>
-          <label className="block text-sm text-slate-600">
-            <span className="mb-2 block font-semibold text-slate-700">Location</span>
-            <input className="input" value={form.zone} onChange={(event) => setForm({ ...form, zone: event.target.value })} />
+          <label className="block">
+            <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Location</span>
+            <input className="input" placeholder="Patio" value={form.zone} onChange={(event) => setForm({ ...form, zone: event.target.value })} />
           </label>
-          <label className="block text-sm text-slate-600">
-            <span className="mb-2 block font-semibold text-slate-700">Status</span>
-            <select className="input" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
-              <option value="Available">Available</option>
-              <option value="Reserved">Reserved</option>
-              <option value="Seated">Seated</option>
-              <option value="Blocked">Blocked</option>
-            </select>
-          </label>
-          <div className="flex items-end gap-2 md:col-span-4">
-            <button type="submit" className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
-              <Plus className="h-4 w-4" /> {editingId ? 'Update table' : 'Add table'}
-            </button>
-            {editingId ? <button type="button" onClick={() => { setEditingId(null); setForm(emptyForm); }} className="rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Cancel</button> : null}
-          </div>
+          <button type="submit" className="btn-primary whitespace-nowrap">
+            <Plus className="mr-2 h-4 w-4" /> Add table
+          </button>
         </form>
       </div>
 
       <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Table</th>
-                <th className="px-4 py-3 font-semibold">Capacity</th>
-                <th className="px-4 py-3 font-semibold">Location</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {tables.map((table) => (
-                <tr key={table._id || table.tableNumber} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-semibold text-slate-900">Table {table.tableNumber}</td>
-                  <td className="px-4 py-3 text-slate-700">{table.capacity} guests</td>
+        <table className="min-w-full text-left text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Number</th>
+              <th className="px-4 py-3 font-semibold">Capacity</th>
+              <th className="px-4 py-3 font-semibold">Location</th>
+              <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 font-semibold">Guest</th>
+              <th className="px-4 py-3 font-semibold">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {tables.filter((table) => table.isActive !== false).map((table) => {
+              const live = getLiveStatus(table._id);
+              const isOccupied = live?.liveStatus === 'Occupied';
+              return (
+                <tr key={table._id} className={isOccupied ? 'bg-emerald-50/40' : ''}>
+                  <td className="px-4 py-3 font-medium text-slate-900">{table.tableNumber}</td>
+                  <td className="px-4 py-3 text-slate-700">{table.capacity}</td>
                   <td className="px-4 py-3 text-slate-700">{table.zone}</td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${table.isActive === false ? 'bg-red-50 text-red-700' : table.status === 'Available' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>
-                      {table.isActive === false ? 'Disabled' : table.status}
-                    </span>
+                    <select
+                      className="input py-1.5"
+                      value={isOccupied ? 'Occupied' : table.status}
+                      disabled={isOccupied}
+                      onChange={(event) => handleStatusChange(table, event.target.value)}
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Occupied">Occupied</option>
+                      <option value="Reserved">Reserved</option>
+                      <option value="Blocked">Blocked</option>
+                    </select>
+                  </td>
+                  <td className="px-4 py-3 text-slate-700">
+                    {live?.reservation ? (
+                      <div>
+                        <p className="font-medium text-slate-900">{live.reservation.customerName}</p>
+                        <p className="text-xs text-slate-500">{formatDisplayTime(live.reservation.timeSlot)} · {live.reservation.guests} guests</p>
+                      </div>
+                    ) : '—'}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-2">
-                      <button onClick={() => handleEdit(table)} className="rounded-full border border-slate-200 p-2 text-slate-600 hover:bg-slate-100" title="Edit"><PencilLine className="h-4 w-4" /></button>
-                      {table.isActive === false ? (
-                        <button onClick={() => handleEnable(table)} className="rounded-full border border-slate-200 p-2 text-emerald-600 hover:bg-emerald-50" title="Enable"><CheckCircle2 className="h-4 w-4" /></button>
-                      ) : (
-                        <button onClick={() => handleDisable(table)} className="rounded-full border border-slate-200 p-2 text-slate-600 hover:bg-slate-100" title="Disable"><Ban className="h-4 w-4" /></button>
-                      )}
-                    </div>
+                    <button onClick={() => handleDelete(table)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-red-600" title="Remove table">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

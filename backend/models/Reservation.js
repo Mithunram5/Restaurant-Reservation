@@ -6,6 +6,7 @@ const reservationSchema = new mongoose.Schema({
   date: { type: String, required: true }, // Format: YYYY-MM-DD
   timeSlot: { type: String, required: true }, // Format: HH:mm
   guests: { type: Number, required: true },
+  notes: { type: String, default: '' },
   status: { type: String, enum: ['Pending', 'Confirmed', 'Cancelled', 'Completed', 'No-Show'], default: 'Confirmed' }
 }, { timestamps: true });
 

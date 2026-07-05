@@ -173,4 +173,144 @@ router.get('/operating-hours', async (req, res) => {
   }
 });
 
+// Reports with real reservation data
+router.get('/reports', protect, admin, async (req, res) => {
+  try {
+    if (fallbackStore.isFallbackMode()) {
+      return res.json(fallbackStore.getReportsData());
+    }
+
+    const now = new Date();
+    const dailyBookings = [];
+
+    for (let i = 6; i >= 0; i -= 1) {
+      const day = new Date(now);
+      day.setDate(now.getDate() - i);
+      const key = day.toISOString().split('T')[0];
+      const count = await Reservation.countDocuments({ date: key, status: { $ne: 'Cancelled' } });
+      dailyBookings.push({
+        date: key,
+        label: day.toLocaleDateString('en-US', { weekday: 'short' }),
+        count,
+      });
+    }
+
+    const reservations = await Reservation.find({ status: { $ne: 'Cancelled' } }).select('timeSlot tableId');
+    const peakHoursMap = {};
+    reservations.forEach((reservation) => {
+      peakHoursMap[reservation.timeSlot] = (peakHoursMap[reservation.timeSlot] || 0) + 1;
+    });
+
+    const peakHours = Object.entries(peakHoursMap)
+      .map(([timeSlot, count]) => ({ timeSlot, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    const tableUsage = await Reservation.aggregate([
+      { $match: { status: { $ne: 'Cancelled' } } },
+      { $group: { _id: '$tableId', count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 5 },
+    ]);
+
+    const Table = require('../models/Table');
+    const topTables = await Promise.all(
+      tableUsage.map(async (entry) => {
+        const table = await Table.findById(entry._id);
+        return {
+          tableNumber: table?.tableNumber || 'Unknown',
+          zone: table?.zone || '',
+          count: entry.count,
+        };
+      })
+    );
+
+    return res.json({ dailyBookings, peakHours, topTables });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// Live table occupancy for admin floor view
+router.get('/tables/occupancy', protect, admin, async (req, res) => {
+  try {
+    const date = req.query.date || new Date().toISOString().split('T')[0];
+
+    if (fallbackStore.isFallbackMode()) {
+      return res.json(fallbackStore.getOccupiedTables(date));
+    }
+
+    const Table = require('../models/Table');
+    const User = require('../models/User');
+    const tables = await Table.find({ isActive: true });
+    const reservations = await Reservation.find({
+      date,
+      status: { $in: ['Confirmed', 'Pending'] },
+    }).populate('userId', 'name email');
+
+    const occupied = tables.map((table) => {
+      const reservation = reservations.find((candidate) => candidate.tableId.toString() === table._id.toString());
+      return {
+        ...table.toObject(),
+        liveStatus: reservation ? 'Occupied' : table.status,
+        reservation: reservation
+          ? {
+              _id: reservation._id,
+              timeSlot: reservation.timeSlot,
+              guests: reservation.guests,
+              status: reservation.status,
+              customerName: reservation.userId?.name || 'Guest',
+              customerEmail: reservation.userId?.email || '',
+            }
+          : null,
+      };
+    });
+
+    return res.json(occupied);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// Customer list with reservation summary
+router.get('/customers', protect, admin, async (req, res) => {
+  try {
+    if (fallbackStore.isFallbackMode()) {
+      const users = fallbackStore.listUsers().filter((user) => user.role === 'customer');
+      const reservations = fallbackStore.listReservations();
+      return res.json(
+        users.map((user) => {
+          const userReservations = reservations.filter((reservation) => reservation.userId?._id === user._id || reservation.userId === user._id);
+          const upcoming = userReservations.filter((reservation) => ['Confirmed', 'Pending'].includes(reservation.status));
+          return {
+            ...user,
+            totalBookings: userReservations.length,
+            upcomingCount: upcoming.length,
+            latestReservation: userReservations[0] || null,
+          };
+        })
+      );
+    }
+
+    const User = require('../models/User');
+    const users = await User.find({ role: 'customer' }).select('-password').sort({ createdAt: -1 });
+    const enriched = await Promise.all(
+      users.map(async (user) => {
+        const userReservations = await Reservation.find({ userId: user._id }).populate('tableId').sort({ date: -1, timeSlot: -1 });
+        const upcoming = userReservations.filter((reservation) => ['Confirmed', 'Pending'].includes(reservation.status));
+        return {
+          ...user.toObject(),
+          totalBookings: userReservations.length,
+          upcomingCount: upcoming.length,
+          latestReservation: userReservations[0] || null,
+        };
+      })
+    );
+
+    return res.json(enriched);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
 module.exports = router;
